@@ -3,14 +3,16 @@ open Jsip_types
 open Jsip_order_book
 open Jsip_gateway
 
+let fresh_id =
+  let counter = ref 0 in
+  fun () ->
+    incr counter;
+    !counter
+;;
+
 (* --- Event formatting --- *)
 
 let%expect_test "format_event: all event types" =
-  let generator_1 = Client_order_id.Generator.create () in
-  let generator_2 = Client_order_id.Generator.create () in
-  let generator_3 = Client_order_id.Generator.create () in
-  let aggressor_generator = Client_order_id.Generator.create () in
-  let resting_generator = Client_order_id.Generator.create () in
   let events =
     [ Exchange_event.Order_accept
         { order_id = Order_id.of_string "1"
@@ -21,7 +23,7 @@ let%expect_test "format_event: all event types" =
             ; price = Price.of_int_cents 15000
             ; size = Size.of_int 100
             ; time_in_force = Day
-            ; client_order_id = Client_order_id.Generator.next generator_1
+            ; client_order_id = fresh_id ()
             }
         }
     ; Fill
@@ -34,10 +36,8 @@ let%expect_test "format_event: all event types" =
         ; aggressor_side = Buy
         ; resting_order_id = Order_id.of_string "1"
         ; resting_participant = Participant.of_string "Bob"
-        ; resting_client_order_id =
-            Client_order_id.Generator.next resting_generator
-        ; aggressor_client_order_id =
-            Client_order_id.Generator.next aggressor_generator
+        ; resting_client_order_id = fresh_id ()
+        ; aggressor_client_order_id = fresh_id ()
         }
     ; Order_cancel
         { order_id = Order_id.of_string "3"
@@ -45,7 +45,7 @@ let%expect_test "format_event: all event types" =
         ; symbol = Symbol.of_string "TSLA"
         ; remaining_size = Size.of_int 50
         ; reason = Ioc_remainder
-        ; client_order_id = Client_order_id.Generator.next generator_2
+        ; client_order_id = fresh_id ()
         }
     ; Order_reject
         { request =
@@ -55,7 +55,7 @@ let%expect_test "format_event: all event types" =
             ; price = Price.of_int_cents 28000
             ; size = Size.of_int 10
             ; time_in_force = Day
-            ; client_order_id = Client_order_id.Generator.next generator_3
+            ; client_order_id = fresh_id ()
             }
         ; reason = "unknown symbol"
         }
@@ -87,7 +87,7 @@ let%expect_test "format_event: all event types" =
   [%expect
     {|
     ACCEPTED id=1 AAPL BUY 100@$150.00 DAY
-    FILL fill_id=1 AAPL $150.00 x100 aggressor=2(Alice) BUY 1 resting=1(Bob) 1
+    FILL fill_id=1 AAPL $150.00 x100 aggressor=2(Alice) BUY 4 resting=1(Bob) 3
     CANCELLED id=3 TSLA remaining=50 reason=IOC_REMAINDER
     REJECTED GOOG SELL 10@$280.00 reason=unknown symbol
     BBO AAPL bid=$149.90 x200 ask=$150.10 x100
@@ -118,7 +118,8 @@ let%expect_test "round-trip: parse a command, submit, format result" =
     let events = Matching_engine.submit (Harness.engine t) order_request in
     print_endline (Protocol.format_events events);
     [%expect.unreachable]
-[@@expect.uncaught_exn {|
+[@@expect.uncaught_exn
+  {|
   (* CR expect_test_collector: This test expectation appears to contain a backtrace.
      This is strongly discouraged as backtraces are fragile.
      Please change this test to not include a backtrace. *)
