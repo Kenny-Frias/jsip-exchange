@@ -72,6 +72,11 @@ let format_event = function
       (Size.to_int request.size)
       (Price.to_string_dollar request.price)
       reason
+  | Cancel_reject { participant = _; client_order_id; reason } ->
+    sprintf
+      "CANCEL_REJECTED client_order_id=%s reason=%s"
+      (Client_order_id.to_string client_order_id)
+      reason
   | Best_bid_offer_update { symbol; bbo } ->
     let bid = Level.opt_to_string bbo.bid in
     let ask = Level.opt_to_string bbo.ask in

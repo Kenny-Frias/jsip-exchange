@@ -9,10 +9,23 @@ module Connection_state = struct
   (* let participant t = Option.map t.session ~f:Session.participant *)
 end
 
+(** A unit of work for the matching engine. Submits and cancels flow
+    through the same queue so they reach the engine in the order clients
+    sent them — a cancel routed around the queue could overtake the very
+    submission it is trying to cancel. *)
+module Engine_command = struct
+  type t =
+    | Submit of Order.Request.t
+    | Cancel of
+        { participant : Participant.t
+        ; client_order_id : Client_order_id.t
+        }
+end
+
 type t =
   { engine : Matching_engine.t
   ; dispatcher : Dispatcher.t
-  ; request_writer : Order.Request.t Pipe.Writer.t
+  ; command_writer : Engine_command.t Pipe.Writer.t
   ; tcp_server : (Socket.Address.Inet.t, int) Tcp.Server.t
   ; port : int
   }
@@ -24,16 +37,23 @@ type t =
    without the server's memory growing unboundedly. *)
 let request_queue_size_budget = 1024
 
-let handle_submit ~request_writer (request : Order.Request.t) =
-  let%map () = Pipe.write_if_open request_writer request in
+let handle_command ~command_writer (command : Engine_command.t) =
+  let%map () = Pipe.write_if_open command_writer command in
   Ok ()
 ;;
 
-let start_matching_loop ~engine ~dispatcher request_reader =
+let start_matching_loop ~engine ~dispatcher command_reader =
   don't_wait_for
-    (Pipe.iter_without_pushback request_reader ~f:(fun request ->
-       let events = Matching_engine.submit engine request in
-       Dispatcher.dispatch dispatcher events))
+    (Pipe.iter_without_pushback
+       command_reader
+       ~f:(fun (command : Engine_command.t) ->
+         let events =
+           match command with
+           | Submit request -> Matching_engine.submit engine request
+           | Cancel { participant; client_order_id } ->
+             Matching_engine.cancel engine ~participant ~client_order_id
+         in
+         Dispatcher.dispatch dispatcher events))
 ;;
 
 (* Currently, each connection state is just unit. TODO: need the state to
@@ -42,9 +62,9 @@ let start_matching_loop ~engine ~dispatcher request_reader =
 let start ~symbols ~port () =
   let engine = Matching_engine.create symbols in
   let dispatcher = Dispatcher.create () in
-  let request_reader, request_writer = Pipe.create () in
-  Pipe.set_size_budget request_writer request_queue_size_budget;
-  start_matching_loop ~engine ~dispatcher request_reader;
+  let command_reader, command_writer = Pipe.create () in
+  Pipe.set_size_budget command_writer request_queue_size_budget;
+  start_matching_loop ~engine ~dispatcher command_reader;
   let implementations =
     Rpc.Implementations.create_exn
       ~implementations:
@@ -62,12 +82,30 @@ let start ~symbols ~port () =
                  let corrected_request =
                    { request with participant = session_participant }
                  in
-                 handle_submit ~request_writer corrected_request)
+                 handle_command
+                   ~command_writer
+                   (Submit corrected_request))
                else
                  return
                    (Or_error.error_string
                       "Participant not logged in. Please login before \
                        submitting orders."))
+        ; Rpc.Rpc.implement
+            Rpc_protocol.cancel_order_rpc
+            (fun (state : Connection_state.t) client_order_id ->
+               (* Like submit, the participant comes from the session — a
+                  client can only cancel orders it submitted itself. *)
+               match state.session with
+               | None ->
+                 return
+                   (Or_error.error_string
+                      "Participant not logged in. Please login before \
+                       cancelling orders.")
+               | Some session ->
+                 let participant = Session.participant session in
+                 handle_command
+                   ~command_writer
+                   (Cancel { participant; client_order_id }))
         ; Rpc.Rpc.implement'
             Rpc_protocol.book_query_rpc
             (fun (state : Connection_state.t) symbol ->
@@ -124,22 +162,24 @@ let start ~symbols ~port () =
       ~on_exception:Log_on_background_exn
   in
   let%map tcp_server =
-    let initial_connection_state = { Connection_state.session = None } in
     Rpc.Connection.serve
       ~implementations
-        (* instead of unit, want to hold the connections session *)
-      ~initial_connection_state:(fun _addr _conn -> initial_connection_state)
+        (* Allocate a fresh state per connection — a single record shared by
+           every connection would let each login overwrite every other
+           connection's session. *)
+      ~initial_connection_state:(fun _addr _conn ->
+        { Connection_state.session = None })
       ~where_to_listen:(Tcp.Where_to_listen.of_port port)
       ()
   in
   let actual_port = Tcp.Server.listening_on tcp_server in
-  { engine; dispatcher; request_writer; tcp_server; port = actual_port }
+  { engine; dispatcher; command_writer; tcp_server; port = actual_port }
 ;;
 
 let port t = t.port
 
 let close t =
-  Pipe.close t.request_writer;
+  Pipe.close t.command_writer;
   Tcp.Server.close t.tcp_server
 ;;
 

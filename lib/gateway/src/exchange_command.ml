@@ -6,6 +6,7 @@ type verb =
   | Sell
   | Book
   | Subscribe
+  | Cancel
 [@@deriving
   enumerate, string ~case_insensitive ~capitalize:"SCREAMING_SNAKE_CASE"]
 
@@ -13,6 +14,7 @@ type t =
   | Submit of Order.Request.t
   | Book of Symbol.t
   | Subscribe of Symbol.t
+  | Cancel of Client_order_id.t
 
 (* splits the given line on spaces and takes the first word. Parse it as a
    verb: return err if not recognized otherwise match on the verb to parse
@@ -105,8 +107,16 @@ let parse ?default_participant line =
           | _ ->
             Or_error.error_string
               [%string
-                "expected: BUY|SELL <symbol> <size> <price> [%{all_str}] \
-                 [as <name>]"])
+                "expected: BUY|SELL <client_order_id> <symbol> <size> \
+                 <price> [%{all_str}] [as <name>]"])
+       | "CANCEL" ->
+         (match rest with
+          | [ id_str ] ->
+            let%bind client_order_id =
+              Or_error.try_with (fun () -> Client_order_id.of_string id_str)
+            in
+            Ok (Cancel client_order_id)
+          | _ -> Or_error.error_string "expected: CANCEL <client_order_id>")
        | ("BOOK" | "SUBSCRIBE") as cmd ->
          (match rest with
           | [ symbol_str ] ->

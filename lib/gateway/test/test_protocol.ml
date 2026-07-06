@@ -114,20 +114,20 @@ let%expect_test "round-trip: parse a command, submit, format result" =
   match request with
   | Book _ -> print_endline "Error"
   | Subscribe _ -> print_endline "Error"
+  | Cancel _ -> print_endline "Error"
   | Submit order_request ->
     let events = Matching_engine.submit (Harness.engine t) order_request in
     print_endline (Protocol.format_events events);
     [%expect.unreachable]
-[@@expect.uncaught_exn
-  {|
+[@@expect.uncaught_exn {|
   (* CR expect_test_collector: This test expectation appears to contain a backtrace.
      This is strongly discouraged as backtraces are fragile.
      Please change this test to not include a backtrace. *)
   (Failure int_of_string)
   Raised by primitive operation at Jsip_types__Client_order_id.of_string.(partial) in file "lib/types/src/client_order_id.ml", line 4, characters 9-12
-  Called from Jsip_gateway__Exchange_command.parse.(fun) in file "lib/gateway/src/exchange_command.ml" (inlined), line 50, characters 16-57
+  Called from Jsip_gateway__Exchange_command.parse.(fun) in file "lib/gateway/src/exchange_command.ml" (inlined), line 52, characters 16-57
   Called from Base__Or_error.try_with in file "src/or_error.ml" (inlined), line 88, characters 9-15
-  Called from Jsip_gateway__Exchange_command.parse in file "lib/gateway/src/exchange_command.ml", lines 49-50, characters 14-101
+  Called from Jsip_gateway__Exchange_command.parse in file "lib/gateway/src/exchange_command.ml", lines 51-52, characters 14-101
   Re-raised at Base__Error.raise in file "src/error.ml", line 17, characters 38-66
   Called from Base__Error.raise in file "src/error.ml" (inlined), line 25, characters 47-66
   Called from Base__Or_error.ok_exn in file "src/or_error.ml" (inlined), line 100, characters 17-44

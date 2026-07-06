@@ -27,6 +27,18 @@ open Jsip_types
     (those arrive as [Order_reject] events on the session feed). *)
 val submit_order_rpc : (Order.Request.t, unit Or_error.t) Rpc.Rpc.t
 
+(** Cancel a previously submitted order, identified by the same
+    [client_order_id] the client used to submit it. The participant half of
+    the cancel key comes from the connection's logged-in session, so a
+    client can only cancel its own orders.
+
+    Same one-way shape as {!submit_order_rpc}: the server enqueues the
+    cancel and returns immediately. The outcome arrives on the session
+    feed — an [Order_cancel] event on success, or a [Cancel_reject] if no
+    live order matches (unknown id, or already filled/cancelled). The
+    error case covers connection-level failures and not being logged in. *)
+val cancel_order_rpc : (Client_order_id.t, unit Or_error.t) Rpc.Rpc.t
+
 (** Query the order book for a given symbol. Returns a structured snapshot of
     all resting orders on both sides, if a book for that symbol exists. *)
 val book_query_rpc : (Symbol.t, Book.t option) Rpc.Rpc.t

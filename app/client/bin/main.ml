@@ -24,9 +24,10 @@ let run_client ~host ~port ~participant_name =
     [%string
       {|
 Connected to exchange at %{host}:%{port#Int} as %{participant#Participant}
-Commands: BUY|SELL <symbol> <size> <price> %{all_str}
+Commands: BUY|SELL <client_order_id> <symbol> <size> <price> %{all_str}
           BOOK <symbol>
           SUBSCRIBE <symbol>  (stream market data)
+          CANCEL <client_order_id>  (cancel one of your resting orders)
 
 Order acknowledgements, fills, and cancellations are temporarily printed
 by the server process; the SUBSCRIBE command attaches you to a per-symbol
@@ -87,13 +88,40 @@ market-data feed.|}];
                (Pipe.iter_without_pushback
                   session_feed_pipe_reader
                   ~f:(fun event ->
-                    print_endline
-                      [%string "%{Exchange_event.to_string_hum event}"]));
+                    print_endline [%string "%{Protocol.format_event event}"]));
              let%bind.Deferred.Or_error () =
                Rpc.Rpc.dispatch_exn
                  Rpc_protocol.submit_order_rpc
                  conn
                  order_request
+             in
+             loop ()
+           | Cancel client_order_id ->
+             (* Same login-then-listen dance as Submit: the cancel outcome
+                (Order_cancel or Cancel_reject) arrives on the session
+                feed, not in the RPC response. *)
+             let%bind _logged_in =
+               Rpc.Rpc.dispatch_exn
+                 Rpc_protocol.login_rpc
+                 conn
+                 (Participant.to_string participant)
+             in
+             let%bind session_feed_pipe_reader, _metadata =
+               Rpc.Pipe_rpc.dispatch_exn
+                 Rpc_protocol.session_feed_rpc
+                 conn
+                 ()
+             in
+             don't_wait_for
+               (Pipe.iter_without_pushback
+                  session_feed_pipe_reader
+                  ~f:(fun event ->
+                    print_endline [%string "%{Protocol.format_event event}"]));
+             let%bind.Deferred.Or_error () =
+               Rpc.Rpc.dispatch_exn
+                 Rpc_protocol.cancel_order_rpc
+                 conn
+                 client_order_id
              in
              loop ()))
   in

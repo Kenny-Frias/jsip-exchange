@@ -113,6 +113,9 @@ let dispatch_event t (event : Exchange_event.t) =
       ; client_order_id = _
       } ->
     push_to_session t participant event
+  | Cancel_reject { participant; client_order_id = _; reason = _ } ->
+    (* Only the participant who asked to cancel needs to hear the failure. *)
+    push_to_session t participant event
   | Fill
       { fill_id = _
       ; symbol = _
