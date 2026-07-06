@@ -259,7 +259,7 @@ let%expect_test "e2e: audit log subscriber sees full unfiltered stream \
     [%expect
       {|
       [AUDIT] ACCEPTED id=3 AAPL BUY 100@$150.00 DAY
-      [AUDIT] FILL fill_id=1 AAPL $150.00 x100 aggressor=3(Bob) BUY 1 resting=1(Bob) 1
+      [AUDIT] FILL fill_id=1 AAPL $150.00 x100 aggressor=3(Bob) BUY 42 resting=1(Bob) 42
       [AUDIT] TRADE AAPL $150.00 x100
       [AUDIT] BBO AAPL bid=- ask=-
       |}];

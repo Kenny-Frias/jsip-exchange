@@ -9,10 +9,22 @@ module Connection_state = struct
   (* let participant t = Option.map t.session ~f:Session.participant *)
 end
 
+(* What the matching loop drains from the request pipe. Both order submission
+   and cancellation take this single path so they queue behind one another and
+   are handled one at a time — and so both can be timed the same way. *)
+module Matching_engine_action = struct
+  type t =
+    | New_order of Order.Request.t
+    | Cancel_order of
+        { participant : Participant.t
+        ; client_order_id : Client_order_id.t
+        }
+end
+
 type t =
   { engine : Matching_engine.t
   ; dispatcher : Dispatcher.t
-  ; request_writer : Order.Request.t Pipe.Writer.t
+  ; request_writer : Matching_engine_action.t Pipe.Writer.t
   ; tcp_server : (Socket.Address.Inet.t, int) Tcp.Server.t
   ; port : int
   }
@@ -25,14 +37,30 @@ type t =
 let request_queue_size_budget = 1024
 
 let handle_submit ~request_writer (request : Order.Request.t) =
-  let%map () = Pipe.write_if_open request_writer request in
+  let%map () =
+    Pipe.write_if_open request_writer (Matching_engine_action.New_order request)
+  in
+  Ok ()
+;;
+
+let handle_cancel ~request_writer ~participant client_order_id =
+  let%map () =
+    Pipe.write_if_open
+      request_writer
+      (Matching_engine_action.Cancel_order { participant; client_order_id })
+  in
   Ok ()
 ;;
 
 let start_matching_loop ~engine ~dispatcher request_reader =
   don't_wait_for
-    (Pipe.iter_without_pushback request_reader ~f:(fun request ->
-       let events = Matching_engine.submit engine request in
+    (Pipe.iter_without_pushback request_reader ~f:(fun action ->
+       let events =
+         match (action : Matching_engine_action.t) with
+         | New_order request -> Matching_engine.submit engine request
+         | Cancel_order { participant; client_order_id } ->
+           Matching_engine.cancel engine ~participant ~client_order_id
+       in
        Dispatcher.dispatch dispatcher events))
 ;;
 
@@ -68,6 +96,20 @@ let start ~symbols ~port () =
                    (Or_error.error_string
                       "Participant not logged in. Please login before \
                        submitting orders."))
+        ; Rpc.Rpc.implement
+            Rpc_protocol.cancel_order_rpc
+            (fun (state : Connection_state.t) client_order_id ->
+               match state.session with
+               | Some session ->
+                 handle_cancel
+                   ~request_writer
+                   ~participant:(Session.participant session)
+                   client_order_id
+               | None ->
+                 return
+                   (Or_error.error_string
+                      "Participant not logged in. Please login before \
+                       cancelling orders."))
         ; Rpc.Rpc.implement'
             Rpc_protocol.book_query_rpc
             (fun (state : Connection_state.t) symbol ->

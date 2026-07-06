@@ -5,6 +5,12 @@ type t =
   { books : Order_book.t Symbol.Map.t
   ; order_id_gen : Order_id.Generator.t
   ; mutable next_fill_id : int
+  ; (* Every order we've accepted, indexed by the [(participant,
+       client_order_id)] the submitter chose. This is what lets [cancel] find
+       a resting order from the id the client knows — the client never learns
+       the exchange-assigned [Order_id.t]. Entries are kept even after an
+       order leaves the book; [cancel] rechecks liveness against the book. *)
+    orders_by_client_id : Order.t Client_order_id.Table.t Participant.Table.t
   }
 [@@deriving sexp_of]
 
@@ -13,10 +19,23 @@ let create symbols =
     List.map symbols ~f:(fun sym -> sym, Order_book.create sym)
     |> Symbol.Map.of_alist_exn
   in
-  { books; order_id_gen = Order_id.Generator.create (); next_fill_id = 1 }
+  { books
+  ; order_id_gen = Order_id.Generator.create ()
+  ; next_fill_id = 1
+  ; orders_by_client_id = Participant.Table.create ()
+  }
 ;;
 
 let book t symbol = Map.find t.books symbol
+
+(* Look up the order [participant] submitted under [client_order_id], if we've
+   ever accepted one. The order may no longer be resting — callers that need a
+   live order must recheck the book. *)
+let find_order t ~participant ~client_order_id =
+  match Hashtbl.find t.orders_by_client_id participant with
+  | None -> None
+  | Some inner -> Hashtbl.find inner client_order_id
+;;
 
 (** Run the matching loop: repeatedly find a compatible resting order and
     fill against it. Returns the list of Fill and Trade_report events
@@ -31,8 +50,6 @@ let rec match_loop ~book ~order ~fill_id =
       let fill_size =
         Size.min (Order.remaining_size order) (Order.remaining_size resting)
       in
-      let aggressor_generator = Client_order_id.Generator.create () in
-      let resting_generator = Client_order_id.Generator.create () in
       Order.fill order ~by:fill_size;
       Order.fill resting ~by:fill_size;
       if Order.is_fully_filled resting
@@ -48,10 +65,8 @@ let rec match_loop ~book ~order ~fill_id =
           ; aggressor_side = Order.side order
           ; resting_order_id = Order.order_id resting
           ; resting_participant = Order.participant resting
-          ; resting_client_order_id =
-              Client_order_id.Generator.next resting_generator
-          ; aggressor_client_order_id =
-              Client_order_id.Generator.next aggressor_generator
+          ; resting_client_order_id = Order.client_order_id resting
+          ; aggressor_client_order_id = Order.client_order_id order
           }
       in
       let trade_event =
@@ -74,8 +89,15 @@ let submit t (request : Order.Request.t) =
   | Some book ->
     let order_id = Order_id.Generator.next t.order_id_gen in
     let order = Order.create request ~order_id in
+    (* Index the order so [cancel] can find it later by its client-chosen id. *)
+    let inner =
+      Hashtbl.find_or_add
+        t.orders_by_client_id
+        (Order.participant order)
+        ~default:(fun () -> Client_order_id.Table.create ())
+    in
+    Hashtbl.set inner ~key:(Order.client_order_id order) ~data:order;
     let accepted = Exchange_event.Order_accept { order_id; request } in
-    let generator = Client_order_id.Generator.create () in
     (* Snapshot BBO before matching so we can detect changes. *)
     let bbo_before = Order_book.best_bid_offer book in
     (* Match *)
@@ -98,7 +120,7 @@ let submit t (request : Order.Request.t) =
               ; symbol = Order.symbol order
               ; remaining_size = Order.remaining_size order
               ; reason = Ioc_remainder
-              ; client_order_id = Client_order_id.Generator.next generator
+              ; client_order_id = Order.client_order_id order
               }
           ])
       else []
@@ -114,4 +136,39 @@ let submit t (request : Order.Request.t) =
         ]
     in
     List.concat [ [ accepted ]; fill_events; post_events; bbo_events ]
+;;
+
+let cancel t ~participant ~client_order_id =
+  match find_order t ~participant ~client_order_id with
+  | None -> []
+  | Some order ->
+    let symbol = Order.symbol order in
+    let order_id = Order.order_id order in
+    let book = Map.find_exn t.books symbol in
+    (match Order_book.find book order_id with
+     (* Submitted at some point, but no longer resting — fully filled or
+        already cancelled. The group's engine emits a [Cancel_reject] here; we
+        return no events to keep [Exchange_event.t]'s wire shape unchanged. *)
+     | None -> []
+     | Some (_ : Order.t) ->
+       let bbo_before = Order_book.best_bid_offer book in
+       Order_book.remove book order_id;
+       let bbo_after = Order_book.best_bid_offer book in
+       let cancel_event =
+         Exchange_event.Order_cancel
+           { order_id
+           ; client_order_id
+           ; participant
+           ; symbol
+           ; remaining_size = Order.remaining_size order
+           ; reason = Participant_requested
+           }
+       in
+       let bbo_events =
+         if Bbo.equal bbo_before bbo_after
+         then []
+         else
+           [ Exchange_event.Best_bid_offer_update { symbol; bbo = bbo_after } ]
+       in
+       cancel_event :: bbo_events)
 ;;

@@ -2,6 +2,10 @@ open! Core
 
 type t = int [@@deriving sexp, bin_io, compare, equal, hash, string]
 
+(** Exposes [Client_order_id.Table], [Hash_set], etc. — used by the matching
+    engine to index resting orders by the id their submitter chose. *)
+include Hashable.S with type t := t
+
 module Generator : sig
   type client_order_id := t
   type t [@@deriving sexp_of]

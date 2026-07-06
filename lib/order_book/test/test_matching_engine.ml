@@ -48,7 +48,7 @@ let%expect_test "exact cross at same price" =
     {|
     ACCEPTED id=1 AAPL SELL 100@$150.00 DAY
     ACCEPTED id=2 AAPL BUY 100@$150.00 DAY
-    FILL fill_id=1 AAPL $150.00 x100 aggressor=2(Alice) BUY resting=1(Bob)
+    FILL fill_id=1 AAPL $150.00 x100 aggressor=2(Alice) BUY 42 resting=1(Bob) 42
     |}]
 ;;
 
@@ -60,7 +60,7 @@ let%expect_test "buy crosses at resting price, not aggressor price" =
     {|
     ACCEPTED id=1 AAPL SELL 100@$150.00 DAY
     ACCEPTED id=2 AAPL BUY 100@$151.00 DAY
-    FILL fill_id=1 AAPL $150.00 x100 aggressor=2(Alice) BUY resting=1(Bob)
+    FILL fill_id=1 AAPL $150.00 x100 aggressor=2(Alice) BUY 42 resting=1(Bob) 42
     |}]
 ;;
 
@@ -74,7 +74,7 @@ let%expect_test "partial fill: buy is larger than resting sell" =
     {|
     ACCEPTED id=1 AAPL SELL 60@$150.00 DAY
     ACCEPTED id=2 AAPL BUY 100@$150.00 DAY
-    FILL fill_id=1 AAPL $150.00 x60 aggressor=2(Alice) BUY resting=1(Bob)
+    FILL fill_id=1 AAPL $150.00 x60 aggressor=2(Alice) BUY 42 resting=1(Bob) 42
     |}];
   (* Remainder rests on the book *)
   Harness.print_book t Harness.aapl;
@@ -106,8 +106,8 @@ let%expect_test "aggressor sweeps multiple resting orders" =
     ACCEPTED id=1 AAPL SELL 50@$150.00 DAY
     ACCEPTED id=2 AAPL SELL 80@$150.00 DAY
     ACCEPTED id=3 AAPL BUY 100@$150.00 DAY
-    FILL fill_id=1 AAPL $150.00 x50 aggressor=3(Alice) BUY resting=1(Bob)
-    FILL fill_id=2 AAPL $150.00 x50 aggressor=3(Alice) BUY resting=2(Charlie)
+    FILL fill_id=1 AAPL $150.00 x50 aggressor=3(Alice) BUY 42 resting=1(Bob) 42
+    FILL fill_id=2 AAPL $150.00 x50 aggressor=3(Alice) BUY 42 resting=2(Charlie) 42
     |}]
 ;;
 
@@ -135,7 +135,7 @@ let%expect_test "IOC: partial fill then cancel remainder" =
     {|
     ACCEPTED id=1 AAPL SELL 40@$150.00 DAY
     ACCEPTED id=2 AAPL BUY 100@$150.00 IOC
-    FILL fill_id=1 AAPL $150.00 x40 aggressor=2(Alice) BUY resting=1(Bob)
+    FILL fill_id=1 AAPL $150.00 x40 aggressor=2(Alice) BUY 42 resting=1(Bob) 42
     CANCELLED id=2 AAPL remaining=60 reason=IOC_REMAINDER
     |}]
 ;;
@@ -150,7 +150,7 @@ let%expect_test "IOC: full fill means no cancel event" =
     {|
     ACCEPTED id=1 AAPL SELL 100@$150.00 DAY
     ACCEPTED id=2 AAPL BUY 100@$150.00 IOC
-    FILL fill_id=1 AAPL $150.00 x100 aggressor=2(Alice) BUY resting=1(Bob)
+    FILL fill_id=1 AAPL $150.00 x100 aggressor=2(Alice) BUY 42 resting=1(Bob) 42
     |}]
 ;;
 
@@ -249,7 +249,7 @@ let%expect_test "price priority: naive impl matches first-found, not best" =
     ACCEPTED id=1 AAPL SELL 100@$10.00 DAY
     ACCEPTED id=2 AAPL SELL 100@$10.05 DAY
     ACCEPTED id=3 AAPL BUY 100@$10.05 DAY
-    FILL fill_id=1 AAPL $10.00 x100 aggressor=3(Alice) BUY resting=1(Charlie)
+    FILL fill_id=1 AAPL $10.00 x100 aggressor=3(Alice) BUY 42 resting=1(Charlie) 42
     |}]
 ;;
 
@@ -368,7 +368,7 @@ let%expect_test "scenario: two participants trade, book reflects state" =
     ACCEPTED id=3 AAPL SELL 100@$150.10 DAY
     ACCEPTED id=4 AAPL SELL 150@$150.20 DAY
     ACCEPTED id=5 AAPL BUY 50@$150.10 DAY
-    FILL fill_id=1 AAPL $150.10 x50 aggressor=5(Charlie) BUY resting=3(Bob)
+    FILL fill_id=1 AAPL $150.10 x50 aggressor=5(Charlie) BUY 42 resting=3(Bob) 42
     === AAPL ===
       BIDS:
         $149.90 x100
@@ -405,9 +405,9 @@ let%expect_test "scenario: aggressive IOC sweeps entire book" =
     ACCEPTED id=2 AAPL SELL 50@$150.10 DAY
     ACCEPTED id=3 AAPL SELL 50@$150.20 DAY
     ACCEPTED id=4 AAPL BUY 200@$150.20 IOC
-    FILL fill_id=1 AAPL $150.00 x50 aggressor=4(Alice) BUY resting=1(Bob)
-    FILL fill_id=2 AAPL $150.10 x50 aggressor=4(Alice) BUY resting=2(Charlie)
-    FILL fill_id=3 AAPL $150.20 x50 aggressor=4(Alice) BUY resting=3(Bob)
+    FILL fill_id=1 AAPL $150.00 x50 aggressor=4(Alice) BUY 42 resting=1(Bob) 42
+    FILL fill_id=2 AAPL $150.10 x50 aggressor=4(Alice) BUY 42 resting=2(Charlie) 42
+    FILL fill_id=3 AAPL $150.20 x50 aggressor=4(Alice) BUY 42 resting=3(Bob) 42
     CANCELLED id=4 AAPL remaining=50 reason=IOC_REMAINDER
     === AAPL ===
       BIDS: (empty)
@@ -459,8 +459,58 @@ let%expect_test "scenario: fill IDs are globally sequential" =
     ACCEPTED id=1 AAPL SELL 100@$150.00 DAY
     ACCEPTED id=2 TSLA SELL 100@$200.00 DAY
     ACCEPTED id=3 AAPL BUY 100@$150.00 DAY
-    FILL fill_id=1 AAPL $150.00 x100 aggressor=3(Alice) BUY resting=1(Bob)
+    FILL fill_id=1 AAPL $150.00 x100 aggressor=3(Alice) BUY 42 resting=1(Bob) 42
     ACCEPTED id=4 TSLA BUY 100@$200.00 DAY
-    FILL fill_id=2 TSLA $200.00 x100 aggressor=4(Alice) BUY resting=2(Charlie)
+    FILL fill_id=2 TSLA $200.00 x100 aggressor=4(Alice) BUY 42 resting=2(Charlie) 42
+    |}]
+;;
+
+(* ================================================================ *)
+(* Cancellation tests *)
+(* ================================================================ *)
+
+let cancel_ t ~participant ~client_order_id =
+  let events =
+    Matching_engine.cancel (Harness.engine t) ~participant ~client_order_id
+  in
+  Harness.print_events ~show:Harness.Show.no_market_data events
+;;
+
+let%expect_test "cancel a resting order" =
+  let t = Harness.create () in
+  submit_ t (Harness.buy ~price_cents:15000 ~participant:Harness.alice ());
+  cancel_ t ~participant:Harness.alice ~client_order_id:42;
+  [%expect
+    {|
+    ACCEPTED id=1 AAPL BUY 100@$150.00 DAY
+    CANCELLED id=1 AAPL remaining=100 reason=PARTICIPANT_REQUESTED
+    |}]
+;;
+
+let%expect_test "cancel an unknown client_order_id does nothing" =
+  let t = Harness.create () in
+  submit_ t (Harness.buy ~price_cents:15000 ~participant:Harness.alice ());
+  cancel_ t ~participant:Harness.alice ~client_order_id:999;
+  [%expect {| ACCEPTED id=1 AAPL BUY 100@$150.00 DAY |}]
+;;
+
+let%expect_test "cancel by the wrong participant does nothing" =
+  let t = Harness.create () in
+  submit_ t (Harness.buy ~price_cents:15000 ~participant:Harness.alice ());
+  cancel_ t ~participant:Harness.bob ~client_order_id:42;
+  [%expect {| ACCEPTED id=1 AAPL BUY 100@$150.00 DAY |}]
+;;
+
+let%expect_test "cancel after full fill does nothing" =
+  let t = Harness.create () in
+  submit_ t (Harness.sell ~price_cents:15000 ~participant:Harness.bob ());
+  submit_ t (Harness.buy ~price_cents:15000 ~participant:Harness.alice ());
+  (* Bob's resting sell (cid 42) fully filled; cancelling it is a no-op. *)
+  cancel_ t ~participant:Harness.bob ~client_order_id:42;
+  [%expect
+    {|
+    ACCEPTED id=1 AAPL SELL 100@$150.00 DAY
+    ACCEPTED id=2 AAPL BUY 100@$150.00 DAY
+    FILL fill_id=1 AAPL $150.00 x100 aggressor=2(Alice) BUY 42 resting=1(Bob) 42
     |}]
 ;;
