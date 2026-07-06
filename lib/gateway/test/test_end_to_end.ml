@@ -29,8 +29,7 @@ let%expect_test "e2e: two clients trade with each other" =
     [%expect {| |}];
     (* Alice places a buy — should cross *)
     let%bind () = rpc_submit alice (Harness.buy ~price_cents:15000 ()) in
-    [%expect
-      {| |}];
+    [%expect {| |}];
     return ())
 ;;
 
@@ -65,8 +64,7 @@ let%expect_test "e2e: three clients, sequential orders, shared book" =
     let%bind () =
       rpc_submit alice (Harness.buy ~price_cents:15010 ~size:80 ())
     in
-    [%expect
-      {| |}];
+    [%expect {| |}];
     (* Verify book state *)
     let%bind book = rpc_book alice Harness.aapl in
     print_endline (Option.value_exn book |> Book.to_string);
@@ -111,8 +109,7 @@ let%expect_test "e2e: market data subscriber receives trade and BBO updates" =
         bob
         (Harness.sell ~price_cents:15000 ~participant:Harness.bob ())
     in
-    [%expect
-      {| [MD Subscriber] BBO AAPL bid=- ask=$150.00 x100 |}];
+    [%expect {| [MD Subscriber] BBO AAPL bid=- ask=$150.00 x100 |}];
     (* Cross it with a buy *)
     let%bind () = rpc_submit alice (Harness.buy ~price_cents:15000 ()) in
     [%expect
@@ -150,6 +147,7 @@ let%expect_test "e2e: subscriber only sees events for subscribed symbol" =
            ~price_cents:20000
            ~symbol:Harness.tsla
            ~participant:Harness.bob
+           ~client_order_id:43
            ())
     in
     [%expect {| |}];
@@ -159,8 +157,7 @@ let%expect_test "e2e: subscriber only sees events for subscribed symbol" =
         bob
         (Harness.sell ~price_cents:15000 ~participant:Harness.bob ())
     in
-    [%expect
-      {| [MD Subscriber] BBO AAPL bid=- ask=$150.00 x100 |}];
+    [%expect {| [MD Subscriber] BBO AAPL bid=- ask=$150.00 x100 |}];
     return ())
 ;;
 
@@ -181,6 +178,7 @@ let%expect_test "e2e: many clients submit orders concurrently" =
             (Harness.sell
                ~price_cents:(15000 + i)
                ~participant:Harness.bob
+               ~client_order_id:(100 + i)
                ())
           |> Deferred.ignore_m)
     in
@@ -247,6 +245,7 @@ let%expect_test "e2e: audit log subscriber sees full unfiltered stream \
            ~price_cents:20000
            ~symbol:Harness.tsla
            ~participant:Harness.bob
+           ~client_order_id:43
            ())
     in
     [%expect
@@ -259,7 +258,7 @@ let%expect_test "e2e: audit log subscriber sees full unfiltered stream \
     [%expect
       {|
       [AUDIT] ACCEPTED id=3 AAPL BUY 100@$150.00 DAY
-      [AUDIT] FILL fill_id=1 AAPL $150.00 x100 aggressor=3(Bob) BUY 42 resting=1(Bob) 42
+      [AUDIT] FILL fill_id=1 AAPL $150.00 x100 aggressor=3(Alice) BUY 42 resting=1(Bob) 42
       [AUDIT] TRADE AAPL $150.00 x100
       [AUDIT] BBO AAPL bid=- ask=-
       |}];

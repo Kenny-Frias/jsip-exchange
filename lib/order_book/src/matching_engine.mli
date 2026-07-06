@@ -21,19 +21,26 @@ val create : Symbol.t list -> t
     cancellation of unfilled remainder (for IOC orders).
 
     The event list is always non-empty (at minimum an acceptance or
-    rejection). *)
+    rejection).
+
+    A request whose [(participant, client_order_id)] pair was already used by
+    a previous submission is rejected with reason
+    ["duplicate client_order_id"]. Ids are never recycled: an id stays used
+    even after its order fills or is cancelled. *)
 val submit : t -> Order.Request.t -> Exchange_event.t list
 
 (** {2 Cancellation} *)
 
-(** Cancel a resting order that [participant] previously submitted under
-    [client_order_id] — the client cancels by the id it chose, since it never
-    learns the exchange-assigned {!Order_id.t}.
+(** Cancel a resting order, identified by the same
+    [(participant, client_order_id)] pair the client used to submit it.
 
-    On success returns an [Order_cancel] event (plus a [Best_bid_offer_update]
-    if the cancellation moved the BBO). Returns [[]] when no live resting
-    order matches: the id was never submitted, or the order has since been
-    fully filled or cancelled. *)
+    On success, produces an {!Exchange_event.Order_cancel} with reason
+    [Participant_requested], followed by a BBO update if the cancelled order
+    was at the best price.
+
+    If no live order matches — the id was never used, or the order already
+    filled or was cancelled (both leave the book the same way: the order is
+    gone) — produces a single {!Exchange_event.Cancel_reject} instead. *)
 val cancel
   :  t
   -> participant:Participant.t

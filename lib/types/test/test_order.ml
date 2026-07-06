@@ -2,6 +2,13 @@ open! Core
 open Jsip_types
 open Expect_test_helpers_core
 
+let fresh_id =
+  let counter = ref 0 in
+  fun () ->
+    incr counter;
+    !counter
+;;
+
 let make_request
   ?(symbol = "AAPL")
   ?(participant = "Alice")
@@ -9,9 +16,7 @@ let make_request
   ?(price_cents = 15000)
   ?(size = 100)
   ?(time_in_force = Time_in_force.Day)
-  ?(client_order_id =
-    let generator = Client_order_id.Generator.create () in
-    Client_order_id.Generator.next generator)
+  ?(client_order_id = fresh_id ())
   ()
   : Order.Request.t
   =

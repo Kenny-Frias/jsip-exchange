@@ -21,7 +21,6 @@ let%expect_test "seed_book: places symmetric bids and asks around fair value"
   with_server ~symbols:[ Harness.aapl ] (fun ~server:_ ~port ->
     let%bind mm = connect_as ~port Harness.market_maker in
     let%bind () = Market_maker.seed_book default_config (connection mm) in
-    [%expect
-      {| |}];
+    [%expect {| |}];
     return ())
 ;;

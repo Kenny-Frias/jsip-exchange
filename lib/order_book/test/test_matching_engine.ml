@@ -262,7 +262,11 @@ let%expect_test "BBO update emitted when order rests on book" =
   let events = Harness.submit_quiet t (Harness.buy ~price_cents:15000 ()) in
   Harness.print_events ~show:show_bbo events;
   [%expect {| BBO AAPL bid=$150.00 x100 ask=- |}];
-  let events = Harness.submit_quiet t (Harness.sell ~price_cents:15100 ()) in
+  let events =
+    Harness.submit_quiet
+      t
+      (Harness.sell ~price_cents:15100 ~client_order_id:43 ())
+  in
   Harness.print_events ~show:show_bbo events;
   [%expect {| BBO AAPL bid=$150.00 x100 ask=$151.00 x100 |}]
 ;;
@@ -272,7 +276,11 @@ let%expect_test "BBO update: reflects new best after fill" =
   let events = Harness.submit_quiet t (Harness.sell ~price_cents:15000 ()) in
   Harness.print_events ~show:show_bbo events;
   [%expect {| BBO AAPL bid=- ask=$150.00 x100 |}];
-  let events = Harness.submit_quiet t (Harness.buy ~price_cents:15000 ()) in
+  let events =
+    Harness.submit_quiet
+      t
+      (Harness.buy ~price_cents:15000 ~client_order_id:43 ())
+  in
   Harness.print_events ~show:show_bbo events;
   (* Both sides empty after the cross *)
   [%expect {| BBO AAPL bid=- ask=- |}]
@@ -348,13 +356,18 @@ let%expect_test "scenario: two participants trade, book reflects state" =
   let t = Harness.create () in
   (* Alice posts bids, Bob posts asks *)
   submit_ t (Harness.buy ~price_cents:14990 ~size:100 ());
-  submit_ t (Harness.buy ~price_cents:14980 ~size:200 ());
+  submit_ t (Harness.buy ~price_cents:14980 ~size:200 ~client_order_id:43 ());
   submit_
     t
     (Harness.sell ~price_cents:15010 ~size:100 ~participant:Harness.bob ());
   submit_
     t
-    (Harness.sell ~price_cents:15020 ~size:150 ~participant:Harness.bob ());
+    (Harness.sell
+       ~price_cents:15020
+       ~size:150
+       ~participant:Harness.bob
+       ~client_order_id:43
+       ());
   (* Charlie crosses the spread: buys at $150.10 *)
   submit_
     t
@@ -395,7 +408,12 @@ let%expect_test "scenario: aggressive IOC sweeps entire book" =
        ());
   submit_
     t
-    (Harness.sell ~price_cents:15020 ~size:50 ~participant:Harness.bob ());
+    (Harness.sell
+       ~price_cents:15020
+       ~size:50
+       ~participant:Harness.bob
+       ~client_order_id:43
+       ());
   (* IOC buy for 200 at $150.20 — sweeps all 150 shares, cancels 50 *)
   submit_ t (Harness.buy ~price_cents:15020 ~size:200 ~time_in_force:Ioc ());
   Harness.print_book t Harness.aapl;
@@ -407,7 +425,7 @@ let%expect_test "scenario: aggressive IOC sweeps entire book" =
     ACCEPTED id=4 AAPL BUY 200@$150.20 IOC
     FILL fill_id=1 AAPL $150.00 x50 aggressor=4(Alice) BUY 42 resting=1(Bob) 42
     FILL fill_id=2 AAPL $150.10 x50 aggressor=4(Alice) BUY 42 resting=2(Charlie) 42
-    FILL fill_id=3 AAPL $150.20 x50 aggressor=4(Alice) BUY 42 resting=3(Bob) 42
+    FILL fill_id=3 AAPL $150.20 x50 aggressor=4(Alice) BUY 42 resting=3(Bob) 43
     CANCELLED id=4 AAPL remaining=50 reason=IOC_REMAINDER
     === AAPL ===
       BIDS: (empty)
@@ -453,7 +471,16 @@ let%expect_test "scenario: fill IDs are globally sequential" =
        ~participant:Harness.charlie
        ());
   submit_ t (Harness.buy ~price_cents:15000 ());
-  submit_ t (Harness.buy ~price_cents:20000 ~symbol:Harness.tsla ());
+  (* Same participant, second order: needs a distinct client_order_id even
+     though the symbol differs — the id space is per participant, not per
+     (participant, symbol). *)
+  submit_
+    t
+    (Harness.buy
+       ~price_cents:20000
+       ~symbol:Harness.tsla
+       ~client_order_id:43
+       ());
   [%expect
     {|
     ACCEPTED id=1 AAPL SELL 100@$150.00 DAY
@@ -461,56 +488,127 @@ let%expect_test "scenario: fill IDs are globally sequential" =
     ACCEPTED id=3 AAPL BUY 100@$150.00 DAY
     FILL fill_id=1 AAPL $150.00 x100 aggressor=3(Alice) BUY 42 resting=1(Bob) 42
     ACCEPTED id=4 TSLA BUY 100@$200.00 DAY
-    FILL fill_id=2 TSLA $200.00 x100 aggressor=4(Alice) BUY 42 resting=2(Charlie) 42
+    FILL fill_id=2 TSLA $200.00 x100 aggressor=4(Alice) BUY 43 resting=2(Charlie) 42
     |}]
 ;;
 
 (* ================================================================ *)
-(* Cancellation tests *)
+(* Duplicate client_order_id detection *)
 (* ================================================================ *)
 
-let cancel_ t ~participant ~client_order_id =
-  let events =
-    Matching_engine.cancel (Harness.engine t) ~participant ~client_order_id
-  in
-  Harness.print_events ~show:Harness.Show.no_market_data events
-;;
-
-let%expect_test "cancel a resting order" =
+let%expect_test "duplicate client_order_id from same participant rejected" =
   let t = Harness.create () in
-  submit_ t (Harness.buy ~price_cents:15000 ~participant:Harness.alice ());
-  cancel_ t ~participant:Harness.alice ~client_order_id:42;
+  submit_ t (Harness.buy ~price_cents:15000 ());
+  (* Same (participant, client_order_id) pair — rejected even though
+     everything else about the order differs. *)
+  submit_ t (Harness.buy ~price_cents:14900 ~size:5 ());
   [%expect
     {|
     ACCEPTED id=1 AAPL BUY 100@$150.00 DAY
-    CANCELLED id=1 AAPL remaining=100 reason=PARTICIPANT_REQUESTED
+    REJECTED AAPL BUY 5@$149.00 reason=duplicate client_order_id
     |}]
 ;;
 
-let%expect_test "cancel an unknown client_order_id does nothing" =
+let%expect_test "same client_order_id from different participants is fine" =
   let t = Harness.create () in
-  submit_ t (Harness.buy ~price_cents:15000 ~participant:Harness.alice ());
-  cancel_ t ~participant:Harness.alice ~client_order_id:999;
-  [%expect {| ACCEPTED id=1 AAPL BUY 100@$150.00 DAY |}]
+  submit_ t (Harness.buy ~price_cents:14900 ~participant:Harness.alice ());
+  submit_ t (Harness.sell ~price_cents:15100 ~participant:Harness.bob ());
+  [%expect
+    {|
+    ACCEPTED id=1 AAPL BUY 100@$149.00 DAY
+    ACCEPTED id=2 AAPL SELL 100@$151.00 DAY
+    |}]
 ;;
 
-let%expect_test "cancel by the wrong participant does nothing" =
-  let t = Harness.create () in
-  submit_ t (Harness.buy ~price_cents:15000 ~participant:Harness.alice ());
-  cancel_ t ~participant:Harness.bob ~client_order_id:42;
-  [%expect {| ACCEPTED id=1 AAPL BUY 100@$150.00 DAY |}]
-;;
-
-let%expect_test "cancel after full fill does nothing" =
+let%expect_test "client_order_id is not freed by a full fill" =
   let t = Harness.create () in
   submit_ t (Harness.sell ~price_cents:15000 ~participant:Harness.bob ());
-  submit_ t (Harness.buy ~price_cents:15000 ~participant:Harness.alice ());
-  (* Bob's resting sell (cid 42) fully filled; cancelling it is a no-op. *)
-  cancel_ t ~participant:Harness.bob ~client_order_id:42;
+  submit_ t (Harness.buy ~price_cents:15000 ());
+  (* Alice's order is fully filled and gone from the book, but the id slot
+     stays occupied — no recycling. *)
+  submit_ t (Harness.buy ~price_cents:15000 ());
   [%expect
     {|
     ACCEPTED id=1 AAPL SELL 100@$150.00 DAY
     ACCEPTED id=2 AAPL BUY 100@$150.00 DAY
     FILL fill_id=1 AAPL $150.00 x100 aggressor=2(Alice) BUY 42 resting=1(Bob) 42
+    REJECTED AAPL BUY 100@$150.00 reason=duplicate client_order_id
+    |}]
+;;
+
+(* ================================================================ *)
+(* Cancellation by (participant, client_order_id) *)
+(* ================================================================ *)
+
+(** Helper: cancel and print the resulting events (including BBO updates). *)
+let cancel t ~participant ~client_order_id =
+  Matching_engine.cancel (Harness.engine t) ~participant ~client_order_id
+  |> Harness.print_events
+;;
+
+let%expect_test "cancel removes resting order and updates BBO" =
+  let t = Harness.create () in
+  submit_ t (Harness.buy ~price_cents:15000 ());
+  cancel t ~participant:Harness.alice ~client_order_id:42;
+  Harness.print_book t Harness.aapl;
+  [%expect
+    {|
+    ACCEPTED id=1 AAPL BUY 100@$150.00 DAY
+    CANCELLED id=1 AAPL remaining=100 reason=PARTICIPANT_REQUESTED
+    BBO AAPL bid=- ask=-
+    === AAPL ===
+      BIDS: (empty)
+      ASKS: (empty)
+      BBO: - / -
+    |}]
+;;
+
+let%expect_test "cancel away from the best price emits no BBO update" =
+  let t = Harness.create () in
+  submit_ t (Harness.buy ~price_cents:15000 ());
+  submit_ t (Harness.buy ~price_cents:14900 ~client_order_id:43 ());
+  (* Cancelling the worse-priced bid leaves the BBO unchanged. *)
+  cancel t ~participant:Harness.alice ~client_order_id:43;
+  [%expect
+    {|
+    ACCEPTED id=1 AAPL BUY 100@$150.00 DAY
+    ACCEPTED id=2 AAPL BUY 100@$149.00 DAY
+    CANCELLED id=2 AAPL remaining=100 reason=PARTICIPANT_REQUESTED
+    |}]
+;;
+
+let%expect_test "cancel unknown client_order_id rejected" =
+  let t = Harness.create () in
+  cancel t ~participant:Harness.alice ~client_order_id:99;
+  [%expect
+    {| CANCEL_REJECTED client_order_id=99 reason=unknown client_order_id |}]
+;;
+
+let%expect_test "cancel with someone else's client_order_id rejected" =
+  let t = Harness.create () in
+  submit_ t (Harness.buy ~price_cents:15000 ());
+  (* Bob never submitted id 42 — Alice's slot is invisible to him, so he
+     cannot cancel (or probe) her order. *)
+  cancel t ~participant:Harness.bob ~client_order_id:42;
+  [%expect
+    {|
+    ACCEPTED id=1 AAPL BUY 100@$150.00 DAY
+    CANCEL_REJECTED client_order_id=42 reason=unknown client_order_id
+    |}]
+;;
+
+let%expect_test "cancel of already-filled order rejected" =
+  let t = Harness.create () in
+  submit_ t (Harness.sell ~price_cents:15000 ~participant:Harness.bob ());
+  submit_ t (Harness.buy ~price_cents:15000 ());
+  (* The fill removed Bob's order from the book; the cancel arrives too late.
+     Same outcome for a double-cancel. *)
+  cancel t ~participant:Harness.bob ~client_order_id:42;
+  [%expect
+    {|
+    ACCEPTED id=1 AAPL SELL 100@$150.00 DAY
+    ACCEPTED id=2 AAPL BUY 100@$150.00 DAY
+    FILL fill_id=1 AAPL $150.00 x100 aggressor=2(Alice) BUY 42 resting=1(Bob) 42
+    CANCEL_REJECTED client_order_id=42 reason=order already filled or cancelled
     |}]
 ;;

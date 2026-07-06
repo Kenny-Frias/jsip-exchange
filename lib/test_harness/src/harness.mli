@@ -49,7 +49,9 @@ val engine : t -> Matching_engine.t
     - symbol: AAPL
     - participant: Alice
     - size: 100
-    - time_in_force: Day *)
+    - time_in_force: Day
+    - client_order_id: 42 (pass distinct ids when one participant submits
+      more than one order — the engine rejects duplicate ids) *)
 
 val buy
   :  price_cents:int
@@ -57,6 +59,7 @@ val buy
   -> ?symbol:Symbol.t
   -> ?participant:Participant.t
   -> ?time_in_force:Time_in_force.t
+  -> ?client_order_id:Client_order_id.t
   -> unit
   -> Order.Request.t
 
@@ -66,6 +69,7 @@ val sell
   -> ?symbol:Symbol.t
   -> ?participant:Participant.t
   -> ?time_in_force:Time_in_force.t
+  -> ?client_order_id:Client_order_id.t
   -> unit
   -> Order.Request.t
 

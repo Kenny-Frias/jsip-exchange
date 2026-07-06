@@ -16,6 +16,16 @@ module Config = struct
 end
 
 let seed_book (config : Config.t) conn =
+  (* Every order the market maker submits needs a client_order_id that is
+     unique among its own orders. We keep the counter here, as bot state,
+     rather than reaching for a shared generator on the id type — [fresh_id]
+     hands out 1, 2, 3, ... so ids never collide across price levels. *)
+  let next_id = ref 1 in
+  let fresh_id () =
+    let id = !next_id in
+    next_id := !next_id + 1;
+    id
+  in
   let submit request =
     let%bind _logged_in =
       Rpc.Rpc.dispatch_exn
@@ -39,7 +49,6 @@ let seed_book (config : Config.t) conn =
     (List.init config.num_levels ~f:Fn.id)
     ~f:(fun level ->
       let offset = config.half_spread_cents + level in
-      let generator = Client_order_id.Generator.create () in
       let%bind () =
         submit
           ({ symbol = config.symbol
@@ -48,7 +57,7 @@ let seed_book (config : Config.t) conn =
            ; price = Price.of_int_cents (config.fair_value_cents - offset)
            ; size = Size.of_int config.size_per_level
            ; time_in_force = Day
-           ; client_order_id = Client_order_id.Generator.next generator
+           ; client_order_id = fresh_id ()
            }
            : Order.Request.t)
       and () =
@@ -59,11 +68,9 @@ let seed_book (config : Config.t) conn =
            ; price = Price.of_int_cents (config.fair_value_cents + offset)
            ; size = Size.of_int config.size_per_level
            ; time_in_force = Day
-           ; client_order_id = Client_order_id.Generator.next generator
+           ; client_order_id = fresh_id ()
            }
            : Order.Request.t)
       in
-      (* increment client_order_id_generator after submtiting the orders for
-         the next one *)
       Deferred.unit)
 ;;

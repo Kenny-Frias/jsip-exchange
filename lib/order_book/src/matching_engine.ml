@@ -1,16 +1,28 @@
 open! Core
 open Jsip_types
 
+(** The pair a client uses to identify its own order: who they are plus the
+    id they supplied at submission. Cancels arrive keyed the same way. *)
+module Client_key = struct
+  module T = struct
+    type t = Participant.t * Client_order_id.t
+    [@@deriving sexp_of, compare, hash]
+  end
+
+  include T
+  include Hashable.Make_plain (T)
+end
+
 type t =
   { books : Order_book.t Symbol.Map.t
   ; order_id_gen : Order_id.Generator.t
   ; mutable next_fill_id : int
-  ; (* Every order we've accepted, indexed by the [(participant,
-       client_order_id)] the submitter chose. This is what lets [cancel] find
-       a resting order from the id the client knows — the client never learns
-       the exchange-assigned [Order_id.t]. Entries are kept even after an
-       order leaves the book; [cancel] rechecks liveness against the book. *)
-    orders_by_client_id : Order.t Client_order_id.Table.t Participant.Table.t
+  ; client_orders : Order.t Client_key.Table.t
+  (** Every order ever accepted, keyed by (participant, client_order_id).
+      Entries are never removed, even after a fill or cancel — a used id
+      stays used, so ids are never recycled (better for auditing). An entry
+      whose order is no longer on the book means "already filled or
+      cancelled". *)
   }
 [@@deriving sexp_of]
 
@@ -22,20 +34,11 @@ let create symbols =
   { books
   ; order_id_gen = Order_id.Generator.create ()
   ; next_fill_id = 1
-  ; orders_by_client_id = Participant.Table.create ()
+  ; client_orders = Client_key.Table.create ()
   }
 ;;
 
 let book t symbol = Map.find t.books symbol
-
-(* Look up the order [participant] submitted under [client_order_id], if we've
-   ever accepted one. The order may no longer be resting — callers that need a
-   live order must recheck the book. *)
-let find_order t ~participant ~client_order_id =
-  match Hashtbl.find t.orders_by_client_id participant with
-  | None -> None
-  | Some inner -> Hashtbl.find inner client_order_id
-;;
 
 (** Run the matching loop: repeatedly find a compatible resting order and
     fill against it. Returns the list of Fill and Trade_report events
@@ -83,92 +86,97 @@ let rec match_loop ~book ~order ~fill_id =
 ;;
 
 let submit t (request : Order.Request.t) =
-  match Map.find t.books request.symbol with
-  | None ->
-    [ Exchange_event.Order_reject { request; reason = "unknown symbol" } ]
-  | Some book ->
-    let order_id = Order_id.Generator.next t.order_id_gen in
-    let order = Order.create request ~order_id in
-    (* Index the order so [cancel] can find it later by its client-chosen id. *)
-    let inner =
-      Hashtbl.find_or_add
-        t.orders_by_client_id
-        (Order.participant order)
-        ~default:(fun () -> Client_order_id.Table.create ())
-    in
-    Hashtbl.set inner ~key:(Order.client_order_id order) ~data:order;
-    let accepted = Exchange_event.Order_accept { order_id; request } in
-    (* Snapshot BBO before matching so we can detect changes. *)
-    let bbo_before = Order_book.best_bid_offer book in
-    (* Match *)
-    let fill_events, next_fill_id =
-      match_loop ~book ~order ~fill_id:t.next_fill_id
-    in
-    t.next_fill_id <- next_fill_id;
-    (* Post-match: rest on book or cancel unfilled remainder. *)
-    let post_events =
-      if Size.( > ) (Order.remaining_size order) Size.zero
-      then (
-        match Order.time_in_force order with
-        | Day ->
-          Order_book.add book order;
-          []
-        | Ioc ->
-          [ Exchange_event.Order_cancel
-              { order_id
-              ; participant = Order.participant order
-              ; symbol = Order.symbol order
-              ; remaining_size = Order.remaining_size order
-              ; reason = Ioc_remainder
-              ; client_order_id = Order.client_order_id order
-              }
-          ])
-      else []
-    in
-    (* Emit BBO update if the best bid or ask changed. *)
-    let bbo_after = Order_book.best_bid_offer book in
-    let bbo_events =
-      if Bbo.equal bbo_before bbo_after
-      then []
-      else
-        [ Exchange_event.Best_bid_offer_update
-            { symbol = Order.symbol order; bbo = bbo_after }
-        ]
-    in
-    List.concat [ [ accepted ]; fill_events; post_events; bbo_events ]
+  let key = request.participant, request.client_order_id in
+  if Hashtbl.mem t.client_orders key
+  then
+    [ Exchange_event.Order_reject
+        { request; reason = "duplicate client_order_id" }
+    ]
+  else (
+    match Map.find t.books request.symbol with
+    | None ->
+      [ Exchange_event.Order_reject { request; reason = "unknown symbol" } ]
+    | Some book ->
+      let order_id = Order_id.Generator.next t.order_id_gen in
+      let order = Order.create request ~order_id in
+      Hashtbl.add_exn t.client_orders ~key ~data:order;
+      let accepted = Exchange_event.Order_accept { order_id; request } in
+      (* Snapshot BBO before matching so we can detect changes. *)
+      let bbo_before = Order_book.best_bid_offer book in
+      (* Match *)
+      let fill_events, next_fill_id =
+        match_loop ~book ~order ~fill_id:t.next_fill_id
+      in
+      t.next_fill_id <- next_fill_id;
+      (* Post-match: rest on book or cancel unfilled remainder. *)
+      let post_events =
+        if Size.( > ) (Order.remaining_size order) Size.zero
+        then (
+          match Order.time_in_force order with
+          | Day ->
+            Order_book.add book order;
+            []
+          | Ioc ->
+            [ Exchange_event.Order_cancel
+                { order_id
+                ; participant = Order.participant order
+                ; symbol = Order.symbol order
+                ; remaining_size = Order.remaining_size order
+                ; reason = Ioc_remainder
+                ; client_order_id = Order.client_order_id order
+                }
+            ])
+        else []
+      in
+      (* Emit BBO update if the best bid or ask changed. *)
+      let bbo_after = Order_book.best_bid_offer book in
+      let bbo_events =
+        if Bbo.equal bbo_before bbo_after
+        then []
+        else
+          [ Exchange_event.Best_bid_offer_update
+              { symbol = Order.symbol order; bbo = bbo_after }
+          ]
+      in
+      List.concat [ [ accepted ]; fill_events; post_events; bbo_events ])
 ;;
 
 let cancel t ~participant ~client_order_id =
-  match find_order t ~participant ~client_order_id with
-  | None -> []
+  let reject reason =
+    [ Exchange_event.Cancel_reject { participant; client_order_id; reason } ]
+  in
+  match Hashtbl.find t.client_orders (participant, client_order_id) with
+  | None -> reject "unknown client_order_id"
   | Some order ->
-    let symbol = Order.symbol order in
-    let order_id = Order.order_id order in
-    let book = Map.find_exn t.books symbol in
-    (match Order_book.find book order_id with
-     (* Submitted at some point, but no longer resting — fully filled or
-        already cancelled. The group's engine emits a [Cancel_reject] here; we
-        return no events to keep [Exchange_event.t]'s wire shape unchanged. *)
-     | None -> []
-     | Some (_ : Order.t) ->
+    (* The order was accepted at some point, so its symbol has a book. *)
+    let book = Map.find_exn t.books (Order.symbol order) in
+    (match Order_book.find book (Order.order_id order) with
+     | None ->
+       (* Fully-filled and cancelled orders are both removed from the book;
+          either way there is nothing left to cancel. *)
+       reject "order already filled or cancelled"
+     | Some resting ->
        let bbo_before = Order_book.best_bid_offer book in
-       Order_book.remove book order_id;
-       let bbo_after = Order_book.best_bid_offer book in
+       Order_book.remove book (Order.order_id resting);
        let cancel_event =
          Exchange_event.Order_cancel
-           { order_id
-           ; client_order_id
+           { order_id = Order.order_id resting
            ; participant
-           ; symbol
-           ; remaining_size = Order.remaining_size order
+           ; symbol = Order.symbol resting
+           ; remaining_size = Order.remaining_size resting
            ; reason = Participant_requested
+           ; client_order_id
            }
        in
+       (* Removing an order at the best price changes the BBO. *)
+       let bbo_after = Order_book.best_bid_offer book in
        let bbo_events =
          if Bbo.equal bbo_before bbo_after
          then []
          else
-           [ Exchange_event.Best_bid_offer_update { symbol; bbo = bbo_after } ]
+           [ Exchange_event.Best_bid_offer_update
+               { symbol = Order.symbol resting; bbo = bbo_after }
+           ]
        in
        cancel_event :: bbo_events)
 ;;

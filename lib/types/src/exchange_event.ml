@@ -27,41 +27,25 @@ type t =
       ; price : Price.t
       ; size : Size.t
       }
+  | Cancel_reject of
+      { participant : Participant.t
+      ; client_order_id : Client_order_id.t
+      ; reason : string
+      }
 [@@deriving sexp, bin_io]
-
-let to_string_hum event =
-  match event with
-  | Order_accept { order_id; request } ->
-    [%string "Order accept: %{order_id#Order_id} %{request#Order.Request}"]
-  | Fill fill -> [%string "Fill: %{fill#Fill}"]
-  | Order_cancel
-      { order_id
-      ; participant
-      ; symbol
-      ; remaining_size
-      ; reason
-      ; client_order_id
-      } ->
-    [%string
-      "Order cancel: %{order_id#Order_id} %{participant#Participant} \
-       %{symbol#Symbol} %{remaining_size#Size} %{reason#Cancel_reason} \
-       %{client_order_id#Client_order_id}"]
-  | Order_reject { request; reason } ->
-    [%string "Order reject: %{request#Order.Request} %{reason#String}"]
-  | Best_bid_offer_update { symbol; bbo } ->
-    [%string "Best bid/offer update: %{symbol#Symbol} %{bbo#Bbo}"]
-  | Trade_report { symbol; price; size } ->
-    [%string "Trade report: %{symbol#Symbol} %{price#Price} %{size#Size}"]
-;;
 
 let is_market_data = function
   | Best_bid_offer_update _ | Trade_report _ -> true
-  | Order_accept _ | Fill _ | Order_cancel _ | Order_reject _ -> false
+  | Order_accept _ | Fill _ | Order_cancel _ | Order_reject _
+  | Cancel_reject _ ->
+    false
 ;;
 
 let symbol_of_market_data = function
   | Best_bid_offer_update { symbol; bbo = _ }
   | Trade_report { symbol; price = _; size = _ } ->
     Some symbol
-  | Order_accept _ | Fill _ | Order_cancel _ | Order_reject _ -> None
+  | Order_accept _ | Fill _ | Order_cancel _ | Order_reject _
+  | Cancel_reject _ ->
+    None
 ;;
