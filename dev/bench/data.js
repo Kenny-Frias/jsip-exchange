@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1783366998997,
+  "lastUpdate": 1783448356959,
   "repoUrl": "https://github.com/Kenny-Frias/jsip-exchange",
   "entries": {
     "Order book benchmark": [
@@ -1787,6 +1787,155 @@ window.BENCHMARK_DATA = {
           {
             "name": "find_match_alloc (n=100)",
             "value": 200.2364561383641,
+            "unit": "ns"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "kf2792@columbia.edu",
+            "name": "Kenny Frias",
+            "username": "Kenny-Frias"
+          },
+          "committer": {
+            "email": "kf2792@columbia.edu",
+            "name": "Kenny Frias",
+            "username": "Kenny-Frias"
+          },
+          "distinct": false,
+          "id": "7da00ef96e78c54b735f858b1ce27830806063f9",
+          "message": "Implemented dashboard to track malicious bots",
+          "timestamp": "2026-07-07T18:06:34Z",
+          "tree_id": "fc20e13f68f4e7e6bfacc2974e9c142592460b09",
+          "url": "https://github.com/Kenny-Frias/jsip-exchange/commit/7da00ef96e78c54b735f858b1ce27830806063f9"
+        },
+        "date": 1783448356561,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "find_match (n=10)",
+            "value": 46.59672255998435,
+            "unit": "ns"
+          },
+          {
+            "name": "find_match (n=50)",
+            "value": 107.09451701962122,
+            "unit": "ns"
+          },
+          {
+            "name": "find_match (n=100)",
+            "value": 190.98919619228636,
+            "unit": "ns"
+          },
+          {
+            "name": "find_match (n=500)",
+            "value": 931.5839470543881,
+            "unit": "ns"
+          },
+          {
+            "name": "find_match_miss (n=10)",
+            "value": 158.47545842787505,
+            "unit": "ns"
+          },
+          {
+            "name": "find_match_miss (n=50)",
+            "value": 675.2553235201483,
+            "unit": "ns"
+          },
+          {
+            "name": "find_match_miss (n=100)",
+            "value": 1314.4626714924605,
+            "unit": "ns"
+          },
+          {
+            "name": "find_match_miss (n=500)",
+            "value": 6934.10627370957,
+            "unit": "ns"
+          },
+          {
+            "name": "best_bid_offer (n=10)",
+            "value": 131.44945976512886,
+            "unit": "ns"
+          },
+          {
+            "name": "best_bid_offer (n=50)",
+            "value": 516.7335927626218,
+            "unit": "ns"
+          },
+          {
+            "name": "best_bid_offer (n=100)",
+            "value": 962.7283740228543,
+            "unit": "ns"
+          },
+          {
+            "name": "best_bid_offer (n=500)",
+            "value": 4706.237544882059,
+            "unit": "ns"
+          },
+          {
+            "name": "add+remove (n=100)",
+            "value": 571.9607079440203,
+            "unit": "ns"
+          },
+          {
+            "name": "submit_ioc_cross (n=10)",
+            "value": 3408.40443165364,
+            "unit": "ns"
+          },
+          {
+            "name": "submit_ioc_cross (n=50)",
+            "value": 4699.627840499737,
+            "unit": "ns"
+          },
+          {
+            "name": "submit_ioc_cross (n=100)",
+            "value": 7616.510704981617,
+            "unit": "ns"
+          },
+          {
+            "name": "submit_ioc_cross (n=500)",
+            "value": 21764.157283666194,
+            "unit": "ns"
+          },
+          {
+            "name": "submit_ioc_miss (n=10)",
+            "value": 1477.6922356794935,
+            "unit": "ns"
+          },
+          {
+            "name": "submit_ioc_miss (n=50)",
+            "value": 2569.1320257935713,
+            "unit": "ns"
+          },
+          {
+            "name": "submit_ioc_miss (n=100)",
+            "value": 3847.8819825103546,
+            "unit": "ns"
+          },
+          {
+            "name": "submit_ioc_miss (n=500)",
+            "value": 16014.96825031819,
+            "unit": "ns"
+          },
+          {
+            "name": "submit_sweep_10_levels",
+            "value": 7441.25635292944,
+            "unit": "ns"
+          },
+          {
+            "name": "submit_sweep_50_levels",
+            "value": 66513.02019227808,
+            "unit": "ns"
+          },
+          {
+            "name": "submit_sweep_100_levels",
+            "value": 195080.89588054214,
+            "unit": "ns"
+          },
+          {
+            "name": "find_match_alloc (n=100)",
+            "value": 191.42725362991877,
             "unit": "ns"
           }
         ]
