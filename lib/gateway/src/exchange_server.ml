@@ -9,10 +9,10 @@ module Connection_state = struct
   (* let participant t = Option.map t.session ~f:Session.participant *)
 end
 
-(** A unit of work for the matching engine. Submits and cancels flow
-    through the same queue so they reach the engine in the order clients
-    sent them — a cancel routed around the queue could overtake the very
-    submission it is trying to cancel. *)
+(** A unit of work for the matching engine. Submits and cancels flow through
+    the same queue so they reach the engine in the order clients sent them —
+    a cancel routed around the queue could overtake the very submission it is
+    trying to cancel. *)
 module Engine_command = struct
   type t =
     | Submit of Order.Request.t
@@ -49,9 +49,9 @@ let start_matching_loop ~engine ~dispatcher ~collector command_reader =
     (Pipe.iter_without_pushback
        command_reader
        ~f:(fun (enqueued_at, (command : Engine_command.t)) ->
-         (* Latency = from the RPC handler enqueuing the command to the engine
-            finishing it: queueing delay + match time. Measured right after the
-            engine call returns. *)
+         (* Latency = from the RPC handler enqueuing the command to the
+            engine finishing it: queueing delay + match time. Measured right
+            after the engine call returns. *)
          let events =
            match command with
            | Submit request ->
@@ -80,13 +80,17 @@ let start ~symbols ~port () =
   let engine = Matching_engine.create symbols in
   let dispatcher = Dispatcher.create () in
   let collector =
-    Stats_collector.create ~resting_orders:(fun () ->
-      Matching_engine.active_resting_orders_by_participant engine)
+    Stats_collector.create
+      ~resting_orders:(fun () ->
+        Matching_engine.active_resting_orders_by_participant engine)
+      ~all_participants:(fun () -> Dispatcher.participants dispatcher)
   in
   let command_reader, command_writer = Pipe.create () in
   Pipe.set_size_budget command_writer request_queue_size_budget;
   start_matching_loop ~engine ~dispatcher ~collector command_reader;
-  Stats_collector.start_publishing collector ~interval:(Time_ns.Span.of_sec 1.);
+  Stats_collector.start_publishing
+    collector
+    ~interval:(Time_ns.Span.of_sec 1.);
   let implementations =
     Rpc.Implementations.create_exn
       ~implementations:
@@ -104,9 +108,7 @@ let start ~symbols ~port () =
                  let corrected_request =
                    { request with participant = session_participant }
                  in
-                 handle_command
-                   ~command_writer
-                   (Submit corrected_request))
+                 handle_command ~command_writer (Submit corrected_request))
                else
                  return
                    (Or_error.error_string

@@ -4,8 +4,9 @@ open! Core
     dashboard via [Jsip_gateway.Rpc_protocol.stats_feed_rpc].
 
     Everything here is measured {e inside} the exchange process — the OCaml
-    heap and the latency of order handling — so it cannot be observed from the
-    outside. The dashboard folds a rolling window of these to draw its panes. *)
+    heap and the latency of order handling — so it cannot be observed from
+    the outside. The dashboard folds a rolling window of these to draw its
+    panes. *)
 
 (** A latency distribution as per-bucket counts.
 
@@ -18,11 +19,11 @@ module Latency_histogram : sig
   type t =
     { sample_count : int
     ; counts : int array
-      (** [Array.length bucket_upper_bounds + 1] entries. [counts.(i)] is the
-          number of samples that fall in bucket [i] — i.e. below
-          [bucket_upper_bounds.(i)] but at or above the previous bound. The
-          final entry is the overflow bucket: samples at or above the last
-          bound. *)
+    (** [Array.length bucket_upper_bounds + 1] entries. [counts.(i)] is the
+        number of samples that fall in bucket [i] — i.e. below
+        [bucket_upper_bounds.(i)] but at or above the previous bound. The
+        final entry is the overflow bucket: samples at or above the last
+        bound. *)
     }
   [@@deriving sexp, bin_io]
 
@@ -39,9 +40,9 @@ module Latency_histogram : sig
 end
 
 (** One participant's activity over the window: how fast they submitted, and
-    how many orders they currently have resting. Together these separate a bot
-    that churns orders (high rate, few resting) from one that piles them up
-    (resting count climbs) — the signature of a few pathological bots. *)
+    how many orders they currently have resting. Together these separate a
+    bot that churns orders (high rate, few resting) from one that piles them
+    up (resting count climbs) — the signature of a few pathological bots. *)
 module Participant_activity : sig
   type t =
     { participant : Participant.t

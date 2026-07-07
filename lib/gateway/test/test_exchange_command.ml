@@ -20,8 +20,7 @@ let print_parse line =
 
 let%expect_test "parse: basic buy" =
   print_parse "BUY 1 AAPL 100 150.25";
-  [%expect
-    {| BUY 1 AAPL 100@$150.25 DAY as anonymous |}]
+  [%expect {| BUY 1 AAPL 100@$150.25 DAY as anonymous |}]
 ;;
 
 let%expect_test "parse: basic book" =
@@ -36,8 +35,7 @@ let%expect_test "parse: basic subscribe" =
 
 let%expect_test "parse: basic sell" =
   print_parse "SELL 2 TSLA 50 200.00";
-  [%expect
-    {| SELL 2 TSLA 50@$200.00 DAY as anonymous |}]
+  [%expect {| SELL 2 TSLA 50@$200.00 DAY as anonymous |}]
 ;;
 
 let%expect_test "parse: case insensitive side" =
@@ -72,20 +70,17 @@ let%expect_test "parse: with TIF and participant" =
 
 let%expect_test "parse: symbol is uppercased" =
   print_parse "BUY 1 aapl 100 150.00";
-  [%expect
-    {| BUY 1 aapl 100@$150.00 DAY as anonymous |}]
+  [%expect {| BUY 1 aapl 100@$150.00 DAY as anonymous |}]
 ;;
 
 let%expect_test "parse: extra whitespace is ignored" =
   print_parse "  BUY   1   AAPL   100   150.00  ";
-  [%expect
-    {| BUY 1 AAPL 100@$150.00 DAY as anonymous |}]
+  [%expect {| BUY 1 AAPL 100@$150.00 DAY as anonymous |}]
 ;;
 
 let%expect_test "parse: price with dollar sign" =
   print_parse "BUY 1 AAPL 100 $150.25";
-  [%expect
-    {| BUY 1 AAPL 100@$150.25 DAY as anonymous |}]
+  [%expect {| BUY 1 AAPL 100@$150.25 DAY as anonymous |}]
 ;;
 
 (* --- Parse errors --- *)
@@ -129,13 +124,13 @@ let%expect_test "parse error: invalid size" =
 
 let%expect_test "parse error: invalid price" =
   print_parse "BUY 1 AAPL 100 xyz";
-  [%expect
-    {| Error: (Invalid_argument "Float.of_string xyz") |}]
+  [%expect {| Error: (Invalid_argument "Float.of_string xyz") |}]
 ;;
 
 let%expect_test "parse error: unknown time-in-force" =
   print_parse "BUY 1 AAPL 100 150.00 QQQ";
-  [%expect {| Error: ("Time_in_force.of_string: invalid string" (value QQQ)) |}]
+  [%expect
+    {| Error: ("Time_in_force.of_string: invalid string" (value QQQ)) |}]
 ;;
 
 (* --- parse_command_with_default_participant --- *)
@@ -153,8 +148,7 @@ let print_participant ~default_participant line =
 let%expect_test "default participant: used when none specified" =
   let default = Participant.of_string "DefaultTrader" in
   print_participant ~default_participant:default "BUY 1 AAPL 100 150.00";
-  [%expect
-    {| participant=DefaultTrader |}]
+  [%expect {| participant=DefaultTrader |}]
 ;;
 
 let%expect_test "default participant: overridden by explicit 'as'" =

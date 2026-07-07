@@ -22,9 +22,9 @@ module Latency_histogram = struct
   let num_buckets = Array.length bucket_upper_bounds + 1
   let empty = { sample_count = 0; counts = Array.create ~len:num_buckets 0 }
 
-  (* The bucket a sample falls in: the first bound it is strictly below, or the
-     overflow bucket if it is at or above every bound. Bounds are ascending, so
-     the first match is the tightest. *)
+  (* The bucket a sample falls in: the first bound it is strictly below, or
+     the overflow bucket if it is at or above every bound. Bounds are
+     ascending, so the first match is the tightest. *)
   let bucket_of sample =
     match
       Array.findi bucket_upper_bounds ~f:(fun _ bound ->

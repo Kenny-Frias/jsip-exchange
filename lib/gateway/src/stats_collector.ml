@@ -8,14 +8,16 @@ type t =
   ; submit_counts : int Participant.Table.t
   ; subscribers : Stats_snapshot.t Pipe.Writer.t Bag.t
   ; resting_orders : unit -> (Participant.t * int) list
+  ; all_participants : unit -> Participant.t list
   }
 
-let create ~resting_orders =
+let create ~resting_orders ~all_participants =
   { submit_latencies = []
   ; cancel_latencies = []
   ; submit_counts = Participant.Table.create ()
   ; subscribers = Bag.create ()
   ; resting_orders
+  ; all_participants
   }
 ;;
 
@@ -32,10 +34,17 @@ let record_cancel t ~latency =
 
 let snapshot_and_reset t ~window =
   let window_seconds = Time_ns.Span.to_sec window in
-  let resting = Hashtbl.of_alist_exn (module Participant) (t.resting_orders ()) in
-  (* A participant appears if it submitted this window or has orders resting. *)
+  let resting =
+    Hashtbl.of_alist_exn (module Participant) (t.resting_orders ())
+  in
+  (* Every logged-in participant appears, even one that neither submitted
+     this window nor holds resting orders (e.g. a pure market-data consumer)
+     — so the dashboard lists the whole connected roster, not just active
+     traders. *)
   let per_participant =
-    Hashtbl.keys t.submit_counts @ Hashtbl.keys resting
+    Hashtbl.keys t.submit_counts
+    @ Hashtbl.keys resting
+    @ t.all_participants ()
     |> List.dedup_and_sort ~compare:Participant.compare
     |> List.map ~f:(fun participant ->
       let submits =

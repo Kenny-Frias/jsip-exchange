@@ -21,6 +21,7 @@ if __name__ == "__main__":
         if 600851475143 % i == 0:
             is_prime = True
             # this is just checking if any number up to the root of the number is divisible by any value. 
+            #
             for j in range(2, int(math.sqrt(i)) + 1):
                 if i % j == 0:
                     is_prime = False

@@ -40,7 +40,8 @@ let%expect_test "cancel-order RPC" =
     [%sexp
       (Rpc.Rpc.shapes Rpc_protocol.cancel_order_rpc
        : Async_rpc_kernel.Rpc_shapes.t)];
-  [%expect {|
+  [%expect
+    {|
     (Rpc (query 698cfa4093fe5e51523842d37b92aeac)
      (response 27f76252e5181aab209cd62aa6e42268))
     |}];
@@ -95,7 +96,8 @@ let%expect_test "stats-feed RPC" =
     [%sexp
       (Rpc.Pipe_rpc.shapes Rpc_protocol.stats_feed_rpc
        : Async_rpc_kernel.Rpc_shapes.t)];
-  [%expect {|
+  [%expect
+    {|
     (Streaming_rpc (query 86ba5df747eec837f0b391dd49f33f9e)
      (initial_response 86ba5df747eec837f0b391dd49f33f9e)
      (update_response 3e7285b59f6250a9e039ce51f1c40c1b)

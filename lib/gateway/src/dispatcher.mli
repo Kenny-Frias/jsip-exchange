@@ -62,3 +62,8 @@ module For_testing : sig
 end
 
 val get_session : t -> Participant.t -> Session.t
+
+(** Every currently logged-in participant (one per live session). Used by the
+    stats collector so the dashboard's per-participant pane can list
+    connected bots that hold no orders — e.g. pure market-data consumers. *)
+val participants : t -> Participant.t list

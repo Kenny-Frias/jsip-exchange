@@ -21,6 +21,7 @@ let clean_up_session t session =
 ;;
 
 let get_session t participant = Hashtbl.find_exn t.sessions participant
+let participants t = Hashtbl.keys t.sessions
 
 (* if session already running, clean up the session and create a new one *)
 let set_up_session t participant =

@@ -98,8 +98,8 @@ market-data feed.|}];
              loop ()
            | Cancel client_order_id ->
              (* Same login-then-listen dance as Submit: the cancel outcome
-                (Order_cancel or Cancel_reject) arrives on the session
-                feed, not in the RPC response. *)
+                (Order_cancel or Cancel_reject) arrives on the session feed,
+                not in the RPC response. *)
              let%bind _logged_in =
                Rpc.Rpc.dispatch_exn
                  Rpc_protocol.login_rpc

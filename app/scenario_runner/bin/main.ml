@@ -27,10 +27,19 @@ let command =
          "-seed"
          (optional_with_default 0 int)
          ~doc:"INT random seed for reproducible scenarios (default 0)"
+     and attach =
+       flag
+         "-attach"
+         no_arg
+         ~doc:
+           "attach this scenario's bots to an exchange already running on \
+            -port instead of booting a new one (run several scenarios on \
+            one port)"
      in
      fun () ->
-       let config = S.configure () in
-       Runner.run config ~port ~seed)
+       (* Every scenario is invoked the same way; tune a scenario's intensity
+          by editing its own [.ml] (e.g. [Order_spam.Params.default]). *)
+       Runner.run (S.configure ()) ~port ~seed ~attach)
     ~behave_nicely_in_pipeline:false
 ;;
 

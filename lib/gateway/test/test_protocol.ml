@@ -119,7 +119,8 @@ let%expect_test "round-trip: parse a command, submit, format result" =
     let events = Matching_engine.submit (Harness.engine t) order_request in
     print_endline (Protocol.format_events events);
     [%expect.unreachable]
-[@@expect.uncaught_exn {|
+[@@expect.uncaught_exn
+  {|
   (* CR expect_test_collector: This test expectation appears to contain a backtrace.
      This is strongly discouraged as backtraces are fragile.
      Please change this test to not include a backtrace. *)

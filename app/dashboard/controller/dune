@@ -1,0 +1,7 @@
+(library
+ (name jsip_dashboard_controller)
+ (public_name jsip-exchange.jsip_dashboard_controller)
+ (libraries jsip_types core)
+ (inline_tests)
+ (preprocess
+  (pps ppx_jane)))

@@ -13,11 +13,23 @@ module Bot_runtime = Jsip_bot_runtime.Bot_runtime
    handler can react to the matching engine's responses to its own orders and
    to fills against its resting orders. *)
 let start_bot ~where_to_connect ~oracle (Bot_spec.T spec) =
-  let%bind connection =
-    Rpc.Connection.client where_to_connect
-    >>| Result.map_error ~f:Error.of_exn
-    >>| ok_exn
+  (* Retry rather than crash if the exchange isn't reachable yet — e.g. an
+     [-attach]ed scenario was started before its exchange, or a moment before
+     the exchange finished binding the port. *)
+  let rec connect ~announced =
+    match%bind Rpc.Connection.client where_to_connect with
+    | Ok connection -> return connection
+    | Error _ ->
+      if not announced
+      then
+        print_endline
+          [%string
+            "[scenario] %{spec.participant#Participant} waiting for \
+             exchange…"];
+      let%bind () = Clock_ns.after (Time_ns.Span.of_sec 1.) in
+      connect ~announced:true
   in
+  let%bind connection = connect ~announced:false in
   (* bot must logged in before submtiting a request *)
   let%bind _logged_in =
     Rpc.Rpc.dispatch_exn
@@ -71,12 +83,25 @@ let start_bot ~where_to_connect ~oracle (Bot_spec.T spec) =
   return ()
 ;;
 
-let run (config : Scenario_config.t) ~port ~seed =
+let run (config : Scenario_config.t) ~port ~seed ~attach =
   print_endline
     [%string
       "[scenario] starting %{config.name} on port %{port#Int} \
        (seed=%{seed#Int})"];
-  let%bind server = Exchange_server.start ~symbols:config.symbols ~port () in
+  (* Boot our own exchange, unless we're attaching this scenario's bots to
+     one that is already running on this port. *)
+  let%bind server =
+    if attach
+    then (
+      print_endline
+        [%string "[scenario] attaching bots to exchange on port %{port#Int}"];
+      return None)
+    else (
+      let%map server =
+        Exchange_server.start ~symbols:config.symbols ~port ()
+      in
+      Some server)
+  in
   let where_to_connect =
     Tcp.Where_to_connect.of_host_and_port
       { Host_and_port.host = "localhost"; port }
@@ -92,5 +117,9 @@ let run (config : Scenario_config.t) ~port ~seed =
       config.bots
       ~f:(start_bot ~where_to_connect ~oracle)
   in
-  Exchange_server.close_finished server
+  (* Own the exchange's lifetime if we booted it; otherwise (attached) just
+     keep our bots running until the process is killed. *)
+  match server with
+  | Some server -> Exchange_server.close_finished server
+  | None -> Deferred.never ()
 ;;

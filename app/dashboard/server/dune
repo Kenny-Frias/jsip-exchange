@@ -1,0 +1,15 @@
+(executable
+ (name main)
+ (public_name jsip-dashboard)
+ (package jsip-exchange)
+ (libraries
+  core
+  async
+  cohttp-async
+  async_rpc_websocket
+  jsip_types
+  jsip_gateway
+  jsip_dashboard_protocol
+  core_unix.command_unix)
+ (preprocess
+  (pps ppx_jane)))
