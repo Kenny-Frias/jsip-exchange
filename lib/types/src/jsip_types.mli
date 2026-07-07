@@ -16,6 +16,7 @@ module Participant = Participant
 module Price = Price
 module Side = Side
 module Size = Size
+module Stats_snapshot = Stats_snapshot
 module Symbol = Symbol
 module Time_in_force = Time_in_force
 module Client_order_id = Client_order_id

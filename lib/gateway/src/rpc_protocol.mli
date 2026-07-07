@@ -63,5 +63,13 @@ val market_data_rpc
     credentials; this simulator does not, but the same intent applies. *)
 val audit_log_rpc : (unit, Exchange_event.t, Error.t) Rpc.Pipe_rpc.t
 
+(** Subscribe to the exchange's internal diagnostics: one {!Stats_snapshot.t}
+    per second — OCaml heap usage, submit/cancel latency histograms, and
+    per-participant order rate. Feeds the monitoring dashboard. This is a
+    {e new, separate} stream on purpose: these are infrastructure metrics, not
+    exchange events, so they do not belong on {!audit_log_rpc}. Like the audit
+    log it is an operator tool, not a participant-facing RPC. *)
+val stats_feed_rpc : (unit, Stats_snapshot.t, Error.t) Rpc.Pipe_rpc.t
+
 val login_rpc : (string, Participant.t Or_error.t) Rpc.Rpc.t
 val session_feed_rpc : (unit, Exchange_event.t, Error.t) Rpc.Pipe_rpc.t

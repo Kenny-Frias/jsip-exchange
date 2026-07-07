@@ -1,0 +1,5 @@
+; Keep dune out of personal scratch directories that aren't part of the
+; exchange build. `:standard` is dune's default set of subdirectories to
+; scan; `\ learning_euler` subtracts that folder so dune never descends
+; into it.
+(dirs :standard \ learning_euler)

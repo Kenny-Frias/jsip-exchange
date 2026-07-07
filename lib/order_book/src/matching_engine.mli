@@ -52,3 +52,8 @@ val cancel
 (** The order book for a given symbol, or [None] if the symbol is not traded
     on this engine. *)
 val book : t -> Symbol.t -> Order_book.t option
+
+(** How many orders each participant currently has resting across all books.
+    Participants with no resting orders are omitted. Used by the monitoring
+    dashboard's per-participant pane. *)
+val active_resting_orders_by_participant : t -> (Participant.t * int) list

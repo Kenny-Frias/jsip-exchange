@@ -67,3 +67,13 @@ let audit_log_rpc =
     ~bin_error:Error.bin_t
     ()
 ;;
+
+let stats_feed_rpc =
+  Rpc.Pipe_rpc.create
+    ~name:"stats-feed"
+    ~version:1
+    ~bin_query:Unit.bin_t
+    ~bin_response:Stats_snapshot.bin_t
+    ~bin_error:Error.bin_t
+    ()
+;;

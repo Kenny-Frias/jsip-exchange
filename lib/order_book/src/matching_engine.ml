@@ -40,6 +40,15 @@ let create symbols =
 
 let book t symbol = Map.find t.books symbol
 
+let active_resting_orders_by_participant t =
+  let counts = Participant.Table.create () in
+  Map.iter t.books ~f:(fun book ->
+    List.iter [ Side.Buy; Side.Sell ] ~f:(fun side ->
+      List.iter (Order_book.orders_on_side book side) ~f:(fun order ->
+        Hashtbl.incr counts (Order.participant order))));
+  Hashtbl.to_alist counts
+;;
+
 (** Run the matching loop: repeatedly find a compatible resting order and
     fill against it. Returns the list of Fill and Trade_report events
     produced, and the next fill_id to use. *)
