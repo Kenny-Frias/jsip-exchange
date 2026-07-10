@@ -43,9 +43,20 @@ let bench_silly =
    side-effecting [List.init], whose evaluation order isn't guaranteed
    left-to-right. *)
 let seq_tests ~name ~create ~set ~get =
-  (* "TODO: benchmark for part 4, 0b" *)
-  ignore (name, create, set, get);
-  []
+  let build n =
+    let t = create () in
+    List.iter (List.init n ~f:Fn.id) ~f:(fun key -> set t ~key ~data:key);
+    t
+  in
+  List.concat_map sizes ~f:(fun n ->
+    let prebuilt = build n in
+    [ Bench.Test.create ~name:(sprintf "%s build (n=%d)" name n) (fun () ->
+        ignore (build n))
+    ; Bench.Test.create ~name:(sprintf "%s get_hit (n=%d)" name n) (fun () ->
+        ignore (get prebuilt (present_key n) : int option))
+    ; Bench.Test.create ~name:(sprintf "%s get_miss (n=%d)" name n) (fun () ->
+        ignore (get prebuilt absent_key : int option))
+    ])
 ;;
 
 let bench_sequential =

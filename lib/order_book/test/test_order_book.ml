@@ -292,3 +292,46 @@ let%expect_test "snapshot lists levels in price-time priority order" =
       BBO: $150.00 x100 / $150.05 x100
     |}]
 ;;
+
+let%expect_test "snapshot aggregates multiple orders at the same price" =
+  let book = Order_book.create Harness.aapl in
+  (* Two participants stack orders at $149.95 (bids) and $150.05 (asks). Each
+     price level must collapse to a single Level.t whose size is the sum, and
+     the snapshot's top level must agree with the BBO. *)
+  Order_book.add
+    book
+    (make_order ~side:Buy ~price_cents:14995 ~order_id:1
+       ~participant:Harness.alice ());
+  Order_book.add
+    book
+    (make_order ~side:Buy ~price_cents:14995 ~order_id:2 ~size:200
+       ~participant:Harness.bob ());
+  Order_book.add
+    book
+    (make_order ~side:Buy ~price_cents:14990 ~order_id:3
+       ~participant:Harness.alice ());
+  Order_book.add
+    book
+    (make_order ~side:Sell ~price_cents:15005 ~order_id:4
+       ~participant:Harness.alice ());
+  Order_book.add
+    book
+    (make_order ~side:Sell ~price_cents:15005 ~order_id:5 ~size:300
+       ~participant:Harness.bob ());
+  Order_book.add
+    book
+    (make_order ~side:Sell ~price_cents:15010 ~order_id:6
+       ~participant:Harness.alice ());
+  print_endline (Order_book.snapshot book |> Book.to_string);
+  [%expect
+    {|
+    === AAPL ===
+      BIDS:
+        $149.95 x300
+        $149.90 x100
+      ASKS:
+        $150.05 x400
+        $150.10 x100
+      BBO: $149.95 x300 / $150.05 x400
+    |}]
+;;

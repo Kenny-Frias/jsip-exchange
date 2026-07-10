@@ -79,6 +79,32 @@ let book_with_n_asks ?(min_price = 10_000) n =
   book, gen
 ;;
 
+(** Build a book with [n] resting sell orders {e all at the same price}. This
+    is the fixture that stresses [snapshot]'s price aggregation: every order
+    here collapses into a single [Level.t], whereas {!book_with_n_asks} (all
+    distinct prices) would collapse nothing. *)
+let book_with_n_at_same_price ?(price = 15_000) n =
+  let book = Order_book.create aapl in
+  let gen = Order_id.Generator.create () in
+  let generator = fresh_id in
+  for _ = 1 to n do
+    let order =
+      Order.create
+        { symbol = aapl
+        ; participant = bob
+        ; side = Sell
+        ; price = Price.of_int_cents price
+        ; size = Size.of_int 100
+        ; time_in_force = Day
+        ; client_order_id = generator ()
+        }
+        ~order_id:(Order_id.Generator.next gen)
+    in
+    Order_book.add book order
+  done;
+  book
+;;
+
 (** Build a matching engine with [n] resting sells on AAPL. *)
 let engine_with_n_asks ?(min_price = 10_000) n =
   let engine = Matching_engine.create [ aapl ] in
@@ -173,6 +199,14 @@ let bench_add_remove ~n =
   Bench.Test.create ~name:[%string "add+remove (n=%{n#Int})"] (fun () ->
     Order_book.add book order;
     Order_book.remove book oid)
+;;
+
+let bench_snapshot ~n =
+  (* All [n] orders rest at one price, so [snapshot] must aggregate them into
+     a single level. Times the full snapshot (both sides + BBO). *)
+  let book = book_with_n_at_same_price n in
+  Bench.Test.create ~name:[%string "snapshot (n=%{n#Int})"] (fun () ->
+    ignore (Order_book.snapshot book : Book.t))
 ;;
 
 (* ---------------------------------------------------------------- *)
@@ -304,11 +338,38 @@ let bench_find_match_alloc ~n =
 ;;
 
 (* ---------------------------------------------------------------- *)
+(* Symbol-lookup benchmarks (Exercise 2) *)
+(* ---------------------------------------------------------------- *)
+
+(* Generate [n] distinct valid symbols ("SYM0", "SYM1", ...; uppercase
+   alphanumeric, as Symbol validation requires). *)
+let n_symbols n =
+  List.init n ~f:(fun i -> Symbol.of_string [%string "SYM%{i#Int}"])
+;;
+
+let bench_book_lookup ~n =
+  (* Build an engine trading [n] symbols and time a single [book] lookup: the
+     pure symbol->book resolution, with no matching work layered on top. This
+     is the operation Exercise 2 makes O(1) instead of O(log n) string
+     comparisons. *)
+  let symbols = n_symbols n in
+  let engine = Matching_engine.create symbols in
+  (* Any existing symbol works — with the map the cost is O(log n) regardless
+     of which key we pick. *)
+  let target = List.last_exn symbols in
+  Bench.Test.create ~name:[%string "book_lookup (n=%{n#Int})"] (fun () ->
+    ignore (Matching_engine.book engine target : Order_book.t option))
+;;
+
+let symbol_counts = [ 10; 100; 10_000 ]
+
+(* ---------------------------------------------------------------- *)
 (* Main *)
 (* ---------------------------------------------------------------- *)
 
+let sizes = [ 10; 50; 100; 500 ]
+
 let () =
-  let sizes = [ 10; 50; 100; 500 ] in
   let tests =
     List.concat
       [ (* Order book micro-benchmarks at various sizes *)
@@ -324,5 +385,15 @@ let () =
         [ bench_find_match_alloc ~n:100 ]
       ]
   in
-  Command_unix.run (Bench.make_command tests)
+  Command_unix.run
+    (Command.group
+       ~summary:"JSIP order-book benchmarks"
+       [ "existing", Bench.make_command tests
+       ; ( "snapshot"
+         , Bench.make_command (List.map sizes ~f:(fun n -> bench_snapshot ~n))
+         )
+       ; ( "symbol-lookup"
+         , Bench.make_command
+             (List.map symbol_counts ~f:(fun n -> bench_book_lookup ~n)) )
+       ])
 ;;

@@ -48,8 +48,9 @@ let rec run_subscription where =
   match%bind
     Rpc.Pipe_rpc.dispatch Rpc_protocol.stats_feed_rpc connection ()
   with
-  | Error _ | Ok (Error _) ->
+  | Error err | Ok (Error err) ->
     (* Connected, but the exchange went away before we subscribed. *)
+    print_s [%message (Queue.length ring : int) (err : Error.t)];
     Queue.clear ring;
     let%bind () = Clock_ns.after (Time_ns.Span.of_sec 1.) in
     run_subscription where
@@ -127,9 +128,30 @@ let http_handler ~bundle_path : Ws.http_handler =
       [%string "not found: %{path}"]
 ;;
 
+(* Tear the server down cleanly, releasing the listen socket and all open
+   browser connections, then stop the process. This is what lets a restart
+   rebind the port immediately instead of waiting on an orphaned process or
+   lingering connections. *)
+let graceful_shutdown (server : (_, _) Cohttp_async.Server.t) =
+  (* TODO(human): close [server], then shut the process down. See
+     {!Cohttp_async.Server.close} (returns [unit Deferred.t]) and
+     {!Async.Shutdown.shutdown} / {!Async.Shutdown.exit}. Decide the exit
+     code and whether to log on the way out. *)
+  Core.printf "[relay] shutting down; closing connections…\n%!";
+  let%bind () = Cohttp_async.Server.close server in
+  Shutdown.exit 0
+;;
+
+(* Run [graceful_shutdown] on SIGINT (Ctrl-C) and SIGTERM instead of letting
+   the OS hard-kill us with connections still open. *)
+let shutdown_on_signal server =
+  Signal.handle Signal.terminating ~f:(fun (_ : Signal.t) ->
+    don't_wait_for (graceful_shutdown server))
+;;
+
 let main ~exchange_host ~exchange_port ~port ~bundle_path =
   let%bind () = subscribe_to_exchange ~exchange_host ~exchange_port in
-  let%bind (_ : (_, _) Cohttp_async.Server.t) =
+  let%bind server =
     Ws.serve
       ~where_to_listen:(Tcp.Where_to_listen.of_port port)
       ~implementations
@@ -137,6 +159,7 @@ let main ~exchange_host ~exchange_port ~port ~bundle_path =
       ~http_handler:(fun () -> http_handler ~bundle_path)
       ()
   in
+  shutdown_on_signal server;
   Core.printf
     "Dashboard on http://localhost:%d (exchange %s:%d)\n%!"
     port

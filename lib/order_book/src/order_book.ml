@@ -131,8 +131,41 @@ let find_match t incoming =
       ~resting_price:(Order.price resting))
 ;;
 
+(* Symbols are initiated on launch, and cannot be added dynamically.
+   Therefore its safe to use array indexes as a mapping for this list. *)
+let aggregate_by_price (orders : Order.t list) : Level.t list =
+  let flush_level current_level finished_levels =
+    match current_level with
+    | None -> finished_levels
+    | Some (price, size) -> { Level.price; size } :: finished_levels
+  in
+  let current_level, finished_levels =
+    List.fold
+      orders
+      ~init:(None, [])
+      ~f:(fun (current_level, finished_levels) order ->
+        let price = Order.price order in
+        let size = Order.remaining_size order in
+        match current_level with
+        | Some (run_price, run_size) when Price.equal run_price price ->
+          Some (run_price, Size.( + ) run_size size), finished_levels
+        | _ -> Some (price, size), flush_level current_level finished_levels)
+  in
+  List.rev (flush_level current_level finished_levels)
+;;
+
 let snapshot_side t (side : Side.t) =
-  orders_on_side t side |> List.map ~f:Level.of_order
+  (* The map is keyed by (price, order_id), so [Map.data] already yields
+     orders in ascending price / arrival-time order — no sort needed. For
+     asks that is lowest-price-first; for bids we reverse to get
+     highest-first. Then aggregate runs of equal price into one level. *)
+  let orders_map = side_list t side in
+  let ordered =
+    match side with
+    | Sell -> Map.data orders_map
+    | Buy -> List.rev (Map.data orders_map)
+  in
+  aggregate_by_price ordered
 ;;
 
 let snapshot t =

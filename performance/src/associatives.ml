@@ -1,59 +1,36 @@
 open! Core
 
+(* immutable but sorted *)
 module Map_int = struct
-  (* TODO: replace the definition of type t and the implementations of
-     create, set, and get *)
-  type t = unit
+  type t = int Int.Map.t ref
 
-  let create () = ()
-  let set t ~key ~data = ignore (t, key, data)
-
-  let get t key =
-    ignore (t, key);
-    None
-  ;;
+  let create () = ref Int.Map.empty
+  let set t ~key ~data = t := Map.set !t ~key ~data
+  let get t key = Map.find !t key
 end
 
 module Hashtable_int = struct
-  (* TODO: replace the definition of type t and the implementations of
-     create, set, and get *)
-  type t = unit
+  type t = (int, int) Hashtbl.t
 
-  let create () = ()
-  let set t ~key ~data = ignore (t, key, data)
-
-  let get t key =
-    ignore (t, key);
-    None
-  ;;
+  let create () = Hashtbl.create (module Int)
+  let set t ~key ~data = Hashtbl.set t ~key ~data
+  let get t key = Hashtbl.find t key
 end
 
 module Map_string = struct
-  (* TODO: replace the definition of type t and the implementations of
-     create, set, and get *)
-  type t = unit
+  type t = string String.Map.t ref
 
-  let create () = ()
-  let set t ~key ~data = ignore (t, key, data)
-
-  let get t key =
-    ignore (t, key);
-    None
-  ;;
+  let create () = ref String.Map.empty
+  let set t ~key ~data = t := Map.set !t ~key ~data
+  let get t key = Map.find !t key
 end
 
 module Hashtable_string = struct
-  (* TODO: replace the definition of type t and the implementations of
-     create, set, and get *)
-  type t = unit
+  type t = (string, string) Hashtbl.t
 
-  let create () = ()
-  let set t ~key ~data = ignore (t, key, data)
-
-  let get t key =
-    ignore (t, key);
-    None
-  ;;
+  let create () = Hashtbl.create (module String)
+  let set t ~key ~data = Hashtbl.set t ~key ~data
+  let get t key = Hashtbl.find t key
 end
 
 module Fat_record = struct
@@ -87,29 +64,17 @@ module Fat_record = struct
 end
 
 module Map_record = struct
-  (* TODO: replace the definition of type t and the implementations of
-     create, set, and get *)
-  type t = unit
+  type t = Fat_record.t Fat_record.Map.t ref
 
-  let create () = ()
-  let set t ~key ~data = ignore (t, key, data)
-
-  let get t key =
-    ignore (t, key);
-    None
-  ;;
+  let create () = ref Fat_record.Map.empty
+  let set t ~key ~data = t := Map.set !t ~key ~data
+  let get t key = Map.find !t key
 end
 
 module Hashtable_record = struct
-  (* TODO: replace the definition of type t and the implementations of
-     create, set, and get *)
-  type t = unit
+  type t = (Fat_record.t, Fat_record.t) Hashtbl.t
 
-  let create () = ()
-  let set t ~key ~data = ignore (t, key, data)
-
-  let get t key =
-    ignore (t, key);
-    None
-  ;;
+  let create () = Hashtbl.create (module Fat_record)
+  let set t ~key ~data = Hashtbl.set t ~key ~data
+  let get t key = Hashtbl.find t key
 end

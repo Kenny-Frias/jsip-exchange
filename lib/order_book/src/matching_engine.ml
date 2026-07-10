@@ -13,8 +13,45 @@ module Client_key = struct
   include Hashable.Make_plain (T)
 end
 
+(* Interns the engine's fixed symbol set to small integer ids so a book
+   lookup becomes a hash + O(1) array index, instead of walking a
+   string-keyed [Symbol.Map] with O(log n) string comparisons. The symbol set
+   is fixed at [create] and never grows, so ids are stable for the engine's
+   lifetime and the books live in a plain fixed-size array. *)
+module Symbol_registry = struct
+  type t =
+    { ids : int Symbol.Table.t (** symbol -> its slot in [books] *)
+    ; books : Order_book.t array (** [books.(id)] is that symbol's book *)
+    }
+  [@@deriving sexp_of]
+
+  (* This is called once at start - there is no adding symbols once the
+     exchange is running, which is why mapi works well here to avoid
+     collisions on symbol : id mapping *)
+  let of_symbols (symbols : Symbol.t list) : t =
+    let ids = Symbol.Table.create () in
+    let books =
+      Array.of_list
+        (List.mapi symbols ~f:(fun i symbol ->
+           Hashtbl.add_exn ids ~key:symbol ~data:i;
+           Order_book.create symbol))
+    in
+    { ids; books }
+  ;;
+
+  (* Resolve a symbol to its book, or [None] if this engine doesn't trade it.
+     One hash into [ids], then an O(1) array index — this is the whole point
+     of the exercise. Mirrors the old [Map.find t.books symbol]. *)
+  let find (t : t) (symbol : Symbol.t) : Order_book.t option =
+    Option.map (Hashtbl.find t.ids symbol) ~f:(fun id -> t.books.(id))
+  ;;
+
+  (* All books, for engine-wide iteration (replaces [Map.iter t.books]). *)
+  let all_books (t : t) : Order_book.t array = t.books
+end
+
 type t =
-  { books : Order_book.t Symbol.Map.t
+  { registry : Symbol_registry.t
   ; order_id_gen : Order_id.Generator.t
   ; mutable next_fill_id : int
   ; client_orders : Order.t Client_key.Table.t
@@ -27,22 +64,18 @@ type t =
 [@@deriving sexp_of]
 
 let create symbols =
-  let books =
-    List.map symbols ~f:(fun sym -> sym, Order_book.create sym)
-    |> Symbol.Map.of_alist_exn
-  in
-  { books
+  { registry = Symbol_registry.of_symbols symbols
   ; order_id_gen = Order_id.Generator.create ()
   ; next_fill_id = 1
   ; client_orders = Client_key.Table.create ()
   }
 ;;
 
-let book t symbol = Map.find t.books symbol
+let book t symbol = Symbol_registry.find t.registry symbol
 
 let active_resting_orders_by_participant t =
   let counts = Participant.Table.create () in
-  Map.iter t.books ~f:(fun book ->
+  Array.iter (Symbol_registry.all_books t.registry) ~f:(fun book ->
     List.iter [ Side.Buy; Side.Sell ] ~f:(fun side ->
       List.iter (Order_book.orders_on_side book side) ~f:(fun order ->
         Hashtbl.incr counts (Order.participant order))));
@@ -102,7 +135,7 @@ let submit t (request : Order.Request.t) =
         { request; reason = "duplicate client_order_id" }
     ]
   else (
-    match Map.find t.books request.symbol with
+    match Symbol_registry.find t.registry request.symbol with
     | None ->
       [ Exchange_event.Order_reject { request; reason = "unknown symbol" } ]
     | Some book ->
@@ -158,7 +191,9 @@ let cancel t ~participant ~client_order_id =
   | None -> reject "unknown client_order_id"
   | Some order ->
     (* The order was accepted at some point, so its symbol has a book. *)
-    let book = Map.find_exn t.books (Order.symbol order) in
+    let book =
+      Option.value_exn (Symbol_registry.find t.registry (Order.symbol order))
+    in
     (match Order_book.find book (Order.order_id order) with
      | None ->
        (* Fully-filled and cancelled orders are both removed from the book;
